@@ -78,6 +78,9 @@ class SecurityConfig(
                     .requestMatchers(HttpMethod.PATCH, "/orders/*/status").hasRole("BARISTA")
                     .requestMatchers(HttpMethod.POST, "/orders/*/call-shipper").hasRole("BARISTA")
 
+                    // Chỉ khách hàng (ROLE_USER) được đặt đơn và tự hủy đơn
+                    .requestMatchers(HttpMethod.POST, "/orders", "/orders/*/cancel").hasRole("USER")
+
                     // Các API còn lại yêu cầu đã đăng nhập (USER hoặc BARISTA)
                     .anyRequest().authenticated()
             }

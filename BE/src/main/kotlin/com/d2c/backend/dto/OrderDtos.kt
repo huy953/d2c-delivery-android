@@ -113,6 +113,7 @@ data class OrderResponse(
     val subTotal: Int,
     val discountAmount: Int,
     val shippingFee: Int,
-    val rating: OrderRatingResponse?
+    val rating: OrderRatingResponse?,
+    val externalShippingId: String? = null
 )
 

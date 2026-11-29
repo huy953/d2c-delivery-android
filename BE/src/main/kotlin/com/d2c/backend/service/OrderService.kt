@@ -386,7 +386,8 @@ class OrderService(
             subTotal = entity.subTotal,
             discountAmount = entity.discountAmount,
             shippingFee = entity.shippingFee,
-            rating = rating
+            rating = rating,
+            externalShippingId = entity.externalShippingId
         )
     }
 }
