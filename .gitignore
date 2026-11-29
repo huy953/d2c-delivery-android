@@ -1,0 +1,14 @@
+# Python / Backend
+BE/.venv/
+BE/venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.db
+*.sqlite
+*.sqlite3
+.env
+
+# OS
+.DS_Store
+Thumbs.db
