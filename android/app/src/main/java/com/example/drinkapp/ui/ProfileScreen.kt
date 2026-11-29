@@ -33,6 +33,7 @@ import com.example.drinkapp.R
 import com.example.drinkapp.model.BaristaOrder
 import com.example.drinkapp.model.OrderStatus
 import com.example.drinkapp.model.ShippingStatus
+import com.example.drinkapp.model.RefundStatus
 
 @Composable
 fun ProfileScreen(
@@ -235,6 +236,24 @@ fun ProfileScreen(
                                 fontSize = 12.sp,
                                 color = Color(0xFFD32F2F)
                             )
+                        }
+
+                        if (order.status == OrderStatus.CANCELLED && order.refundStatus != RefundStatus.NONE) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            val (refundBg, refundColor) = if (order.refundStatus == RefundStatus.REFUNDED) {
+                                Color(0xFFE8F5E9) to Color(0xFF2E7D32)
+                            } else {
+                                Color(0xFFFFF3E0) to Color(0xFFE65100)
+                            }
+                            Surface(shape = RoundedCornerShape(8.dp), color = refundBg) {
+                                Text(
+                                    text = order.refundStatus.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = refundColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
 
                         // Hiển thị nút Hủy đơn hàng khi đơn còn ở trạng thái Mới (NEW)

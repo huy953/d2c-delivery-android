@@ -36,7 +36,10 @@ class CoffeeViewModel : ViewModel() {
     var selectedDrink by mutableStateOf<DrinkItem?>(null)
 
     // 6. Quản lý trạng thái hoạt động của Quán
-    var storeStatus by mutableStateOf("Đang mở cửa") // "Đang mở cửa", "Quán bận 15 phút", "Quán bận 30 phút", "Quán bận 1 tiếng", "Đã đóng cửa"
+    var storeStatus by mutableStateOf("Đang mở cửa") // "Đang mở cửa", "Quán bận 15 phút", "Quán bận 30 phút", "Quán bận 1 tiếng", "Quán bận 1 ngày", "Đã đóng cửa"
+    var storeOpeningTime by mutableStateOf("07:00")
+    var storeClosingTime by mutableStateOf("22:00")
+    val storeHolidays = mutableStateListOf<String>()
 
     fun updateStoreStatus(status: String) {
         storeStatus = status
@@ -95,14 +98,17 @@ class CoffeeViewModel : ViewModel() {
         phoneNumber: String,
         deliveryAddress: String,
         totalAmount: Int,
-        appliedVoucherCode: String? = null
+        appliedVoucherCode: String? = null,
+        paymentMethod: String = "COD"
     ) {
         val orderDetails = cartItems.map { item ->
             OrderItemDetail(
                 drinkName = item.drink.name,
                 quantity = item.quantity,
                 sizeAndToppings = item.optionsSummary.ifBlank { "Tiêu chuẩn" },
-                note = item.note
+                note = item.note,
+                selectedSizeId = item.selectedSize?.id,
+                selectedToppingIds = item.selectedToppings.map { it.id }
             )
         }
 
@@ -114,7 +120,8 @@ class CoffeeViewModel : ViewModel() {
             orderTime = "Vừa xong",
             status = OrderStatus.NEW,
             items = orderDetails,
-            totalPrice = totalAmount
+            totalPrice = totalAmount,
+            paymentMethod = paymentMethod
         )
 
         baristaOrders.add(0, newOrder)
@@ -167,11 +174,22 @@ class CoffeeViewModel : ViewModel() {
     fun reorder(order: BaristaOrder) {
         order.items.forEach { item ->
             val matchedDrink = menuList.find { it.name == item.drinkName } ?: sampleMenuData.first()
+            
+            // Khôi phục Size
+            val selectedSize = if (item.selectedSizeId != null) {
+                matchedDrink.sizes.find { it.id == item.selectedSizeId }
+            } else matchedDrink.sizes.firstOrNull()
+            
+            // Khôi phục Toppings
+            val selectedToppings = item.selectedToppingIds.mapNotNull { tId ->
+                matchedDrink.toppings.find { it.id == tId }
+            }
+
             val cartItem = CartItem(
                 id = "cart_${System.currentTimeMillis()}_${(100..999).random()}",
                 drink = matchedDrink,
-                selectedSize = matchedDrink.sizes.firstOrNull(),
-                selectedToppings = emptyList(),
+                selectedSize = selectedSize,
+                selectedToppings = selectedToppings,
                 note = item.note,
                 quantity = item.quantity
             )
@@ -185,9 +203,34 @@ class CoffeeViewModel : ViewModel() {
     fun cancelCustomerOrder(orderId: String, reason: String) {
         val idx = baristaOrders.indexOfFirst { it.orderId == orderId }
         if (idx != -1) {
-            baristaOrders[idx] = baristaOrders[idx].copy(
+            val order = baristaOrders[idx]
+            baristaOrders[idx] = order.copy(
                 status = OrderStatus.CANCELLED,
-                cancelReason = "Khách hủy: $reason"
+                cancelReason = "Khách hủy: $reason",
+                refundStatus = if (order.paymentMethod == "QR_BANKING") RefundStatus.PENDING_REFUND else RefundStatus.NONE
+            )
+        }
+    }
+    
+    // Barista từ chối đơn hàng
+    fun rejectBaristaOrder(orderId: String, reason: String) {
+        val idx = baristaOrders.indexOfFirst { it.orderId == orderId }
+        if (idx != -1) {
+            val order = baristaOrders[idx]
+            baristaOrders[idx] = order.copy(
+                status = OrderStatus.CANCELLED,
+                cancelReason = "Quán từ chối: $reason",
+                refundStatus = if (order.paymentMethod == "QR_BANKING") RefundStatus.PENDING_REFUND else RefundStatus.NONE
+            )
+        }
+    }
+    
+    // Barista xác nhận đã hoàn tiền
+    fun confirmRefund(orderId: String) {
+        val idx = baristaOrders.indexOfFirst { it.orderId == orderId }
+        if (idx != -1) {
+            baristaOrders[idx] = baristaOrders[idx].copy(
+                refundStatus = RefundStatus.REFUNDED
             )
         }
     }

@@ -107,11 +107,13 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
 
             "CHECKOUT" -> {
                 CheckoutScreen(
+                    storeStatus = vm.storeStatus,
                     cartItems = vm.cartItems,
                     vouchers = vm.voucherList,
                     onBackClick = { vm.currentScreen = "MAIN_TABS" },
-                    onOrderConfirmed = { name, phone, address, _, total, appliedVoucherCode ->
-                        vm.placeDeliveryOrder(name, phone, address, total, appliedVoucherCode)
+                    onOrderConfirmed = { name, phone, address, paymentMethod, total, appliedVoucherCode ->
+                        val method = if (paymentMethod == "Chuyển khoản QR") "QR_BANKING" else "COD"
+                        vm.placeDeliveryOrder(name, phone, address, total, appliedVoucherCode, method)
                     }
                 )
             }
@@ -122,7 +124,16 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
                     menuList = vm.menuList,
                     vouchers = vm.voucherList,
                     storeStatus = vm.storeStatus,
+                    storeOpeningTime = vm.storeOpeningTime,
+                    storeClosingTime = vm.storeClosingTime,
+                    storeHolidays = vm.storeHolidays,
                     onUpdateStoreStatus = { status -> vm.updateStoreStatus(status) },
+                    onUpdateOpeningTime = { time -> vm.storeOpeningTime = time },
+                    onUpdateClosingTime = { time -> vm.storeClosingTime = time },
+                    onAddHoliday = { date -> vm.storeHolidays.add(date) },
+                    onRemoveHoliday = { date -> vm.storeHolidays.remove(date) },
+                    onRejectOrder = { id, reason -> vm.rejectBaristaOrder(id, reason) },
+                    onConfirmRefund = { id -> vm.confirmRefund(id) },
                     onLogout = { vm.logout() },
                     onAddNewDrink = { name, cat, price, desc ->
                         vm.addNewDrink(name, cat, price, desc)

@@ -15,11 +15,19 @@ enum class ShippingStatus(val label: String) {
     DELIVERED("Giao thành công")
 }
 
+enum class RefundStatus(val label: String) {
+    NONE("Không áp dụng"),
+    PENDING_REFUND("Đang chờ hoàn tiền"),
+    REFUNDED("Đã hoàn tiền")
+}
+
 data class OrderItemDetail(
     val drinkName: String,
     val quantity: Int,
     val sizeAndToppings: String,
-    val note: String = ""
+    val note: String = "",
+    val selectedSizeId: String? = null,
+    val selectedToppingIds: List<String> = emptyList()
 )
 
 data class BaristaOrder(
@@ -35,6 +43,9 @@ data class BaristaOrder(
     val cancelReason: String? = null,
     
     val shippingStatus: ShippingStatus = ShippingStatus.PENDING,
+    
+    val paymentMethod: String = "COD",
+    val refundStatus: RefundStatus = RefundStatus.NONE,
     
     // Các thông tin tài xế do Webhook Lalamove/AhaMove trả về
     val driverName: String? = null,

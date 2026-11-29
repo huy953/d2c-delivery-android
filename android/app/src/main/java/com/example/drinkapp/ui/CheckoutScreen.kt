@@ -40,6 +40,7 @@ import com.example.drinkapp.model.sampleVouchers
 
 @Composable
 fun CheckoutScreen(
+    storeStatus: String = "Đang mở cửa",
     cartItems: List<CartItem> = sampleCartItems,
     vouchers: List<Voucher> = sampleVouchers,
     onBackClick: () -> Unit = {},
@@ -64,8 +65,12 @@ fun CheckoutScreen(
 
     // 0: Tiền mặt khi nhận hàng (COD) | 1: Chuyển khoản QR
     var paymentMethod by remember { mutableIntStateOf(0) }
+    var showQrDialog by remember { mutableStateOf(false) }
     var showSuccessDialog by remember { mutableStateOf(false) }
     var showErrorText by remember { mutableStateOf(false) }
+
+    // Báo lỗi Quán đóng cửa
+    var showStoreClosedError by remember { mutableStateOf(false) }
 
     // Tạm tính tiền món ăn
     val subTotal = cartItems.sumOf { it.totalPrice }
@@ -179,23 +184,32 @@ fun CheckoutScreen(
 
                     Button(
                         onClick = {
+                            if (storeStatus != "Đang mở cửa") {
+                                showStoreClosedError = true
+                                return@Button
+                            }
                             if (customerName.isBlank() || phoneNumber.isBlank() || deliveryAddress.isBlank()) {
                                 showErrorText = true
                             } else {
                                 showErrorText = false
-                                val methodText = if (paymentMethod == 0) "Tiền mặt (COD)" else "Chuyển khoản QR"
-                                onOrderConfirmed(
-                                    customerName.trim(),
-                                    phoneNumber.trim(),
-                                    deliveryAddress.trim(),
-                                    methodText,
-                                    finalTotal,
-                                    if (isAppliedSuccess) appliedPromoCode else null
-                                )
-                                showSuccessDialog = true
+                                if (paymentMethod == 1) {
+                                    showQrDialog = true
+                                } else {
+                                    onOrderConfirmed(
+                                        customerName.trim(),
+                                        phoneNumber.trim(),
+                                        deliveryAddress.trim(),
+                                        "Tiền mặt (COD)",
+                                        finalTotal,
+                                        if (isAppliedSuccess) appliedPromoCode else null
+                                    )
+                                    showSuccessDialog = true
+                                }
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (storeStatus != "Đang mở cửa") Color.Gray else CoffeePrimary
+                        ),
                         shape = RoundedCornerShape(20.dp),
                         modifier = Modifier
                             .width(185.dp)
@@ -329,6 +343,15 @@ fun CheckoutScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Vui lòng nhập đầy đủ Tên, Số điện thoại và Địa chỉ giao hàng!",
+                            color = Color(0xFFD32F2F),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    if (showStoreClosedError) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Không thể đặt hàng! Trạng thái hiện tại: $storeStatus",
                             color = Color(0xFFD32F2F),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -590,6 +613,60 @@ fun CheckoutScreen(
             confirmButton = {
                 TextButton(onClick = { showVoucherListDialog = false }) {
                     Text("Đóng", color = CoffeeMuted, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    // Popup quét mã QR khi thanh toán Chuyển khoản QR
+    if (showQrDialog) {
+        AlertDialog(
+            onDismissRequest = { showQrDialog = false },
+            containerColor = CardSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text("Quét mã QR thanh toán", fontWeight = FontWeight.Bold, color = CoffeeDark, fontSize = 18.sp)
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("Vui lòng chuyển ${formatVnd(finalTotal)} để hoàn tất đơn hàng", fontSize = 14.sp, color = CoffeeMuted)
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(200.dp)
+                            .background(Color.LightGray, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Mã QR giả lập", color = Color.DarkGray, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showQrDialog = false
+                        onOrderConfirmed(
+                            customerName.trim(),
+                            phoneNumber.trim(),
+                            deliveryAddress.trim(),
+                            "Chuyển khoản QR",
+                            finalTotal,
+                            if (isAppliedSuccess) appliedPromoCode else null
+                        )
+                        showSuccessDialog = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Đã thanh toán", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showQrDialog = false }) {
+                    Text("Hủy", color = CoffeeMuted, fontWeight = FontWeight.Bold)
                 }
             }
         )

@@ -46,7 +46,16 @@ fun BaristaScreen(
     menuList: List<FoodItem> = sampleMenuData,
     vouchers: List<Voucher> = sampleVouchers,
     storeStatus: String = "Đang mở cửa",
+    storeOpeningTime: String = "07:00",
+    storeClosingTime: String = "22:00",
+    storeHolidays: List<String> = emptyList(),
     onUpdateStoreStatus: (String) -> Unit = {},
+    onUpdateOpeningTime: (String) -> Unit = {},
+    onUpdateClosingTime: (String) -> Unit = {},
+    onAddHoliday: (String) -> Unit = {},
+    onRemoveHoliday: (String) -> Unit = {},
+    onRejectOrder: (String, String) -> Unit = {_, _ -> },
+    onConfirmRefund: (String) -> Unit = {},
     onLogout: () -> Unit = {},
     onAddNewDrink: (name: String, category: String, price: Int, description: String) -> Unit = { _, _, _, _ -> },
     onAddNewVoucher: (code: String, description: String, discountType: DiscountType, discountValue: Int, minSubTotal: Int, maxDiscount: Int, maxUsage: Int) -> Unit = { _, _, _, _, _, _, _ -> },
@@ -59,6 +68,9 @@ fun BaristaScreen(
     // State cho Hộp thoại Chọn Trạng thái Quán (Đang mở cửa, Quán bận, Đóng cửa)
     var showStoreStatusDialog by remember { mutableStateOf(false) }
     var tempSelectedStatus by remember { mutableStateOf(storeStatus) }
+    var tempOpeningTime by remember { mutableStateOf(storeOpeningTime) }
+    var tempClosingTime by remember { mutableStateOf(storeClosingTime) }
+    var tempHolidayDate by remember { mutableStateOf("") }
 
     // State cho Popup xác nhận từ chối đơn hàng chống bấm nhầm
     var orderToCancel by remember { mutableStateOf<BaristaOrder?>(null) }
@@ -300,7 +312,8 @@ fun BaristaScreen(
                                     }
                                 },
                                 onCallShipper = { onCallShipper(order.orderId) },
-                                onMarkAsDelivered = { onMarkAsDelivered(order.orderId) }
+                                onMarkAsDelivered = { onMarkAsDelivered(order.orderId) },
+                                onConfirmRefund = { onConfirmRefund(order.orderId) }
                             )
                         }
                     }
@@ -474,6 +487,7 @@ fun BaristaScreen(
                         "Quán bận 15 phút",
                         "Quán bận 30 phút",
                         "Quán bận 1 tiếng",
+                        "Quán bận 1 ngày",
                         "Đã đóng cửa"
                     )
 
@@ -495,12 +509,77 @@ fun BaristaScreen(
                             Text(statusOption, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = CoffeeDark)
                         }
                     }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    Text("Khung giờ hoạt động:", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CoffeeDark)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = tempOpeningTime,
+                            onValueChange = { tempOpeningTime = it },
+                            label = { Text("Mở cửa") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        OutlinedTextField(
+                            value = tempClosingTime,
+                            onValueChange = { tempClosingTime = it },
+                            label = { Text("Đóng cửa") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    Text("Lịch nghỉ lễ:", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CoffeeDark)
+                    storeHolidays.forEach { date ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(date, fontSize = 14.sp)
+                            TextButton(onClick = { onRemoveHoliday(date) }) {
+                                Text("Xóa", color = Color.Red)
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = tempHolidayDate,
+                            onValueChange = { tempHolidayDate = it },
+                            placeholder = { Text("VD: 02/09") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                if (tempHolidayDate.isNotBlank()) {
+                                    onAddHoliday(tempHolidayDate.trim())
+                                    tempHolidayDate = ""
+                                }
+                            }
+                        ) {
+                            Text("Thêm")
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         onUpdateStoreStatus(tempSelectedStatus)
+                        onUpdateOpeningTime(tempOpeningTime)
+                        onUpdateClosingTime(tempClosingTime)
                         showStoreStatusDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
@@ -559,13 +638,7 @@ fun BaristaScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val idx = orders.indexOfFirst { it.orderId == targetOrder.orderId }
-                        if (idx != -1) {
-                            orders[idx] = targetOrder.copy(
-                                status = OrderStatus.CANCELLED,
-                                cancelReason = cancelReasonSelected
-                            )
-                        }
+                        onRejectOrder(targetOrder.orderId, cancelReasonSelected)
                         orderToCancel = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
@@ -869,7 +942,8 @@ fun BaristaOrderCard(
     onCancelOrder: () -> Unit,
     onRestoreOrder: () -> Unit = {},
     onCallShipper: () -> Unit = {},
-    onMarkAsDelivered: () -> Unit = {}
+    onMarkAsDelivered: () -> Unit = {},
+    onConfirmRefund: () -> Unit = {}
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -1129,27 +1203,50 @@ fun BaristaOrderCard(
                     }
                 }
                 OrderStatus.CANCELLED -> {
-                    Button(
-                        onClick = onRestoreOrder,
-                        colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Khôi phục đơn (Đưa về trạng thái Mới)",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
+                        Button(
+                            onClick = onRestoreOrder,
+                            colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Khôi phục đơn (Đưa về trạng thái Mới)",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                        
+                        if (order.refundStatus == RefundStatus.PENDING_REFUND) {
+                            Button(
+                                onClick = onConfirmRefund,
+                                colors = ButtonDefaults.buttonColors(containerColor = StatusDoneText),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                            ) {
+                                Text(
+                                    text = "Xác nhận đã hoàn tiền",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
                     }
                 }
             }
