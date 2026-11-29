@@ -14,6 +14,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 @RestControllerAdvice
 class GlobalExceptionHandler {
 
+    @ExceptionHandler(AppException::class)
+    fun handleAppException(ex: AppException): ResponseEntity<ErrorResponse> {
+        return ResponseEntity
+            .status(ex.status)
+            .body(ErrorResponse(error = ex.errorCode, message = ex.message))
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleValidation(ex: MethodArgumentNotValidException): ResponseEntity<ErrorResponse> {
         val firstMessage = ex.bindingResult.fieldErrors.firstOrNull()?.defaultMessage
