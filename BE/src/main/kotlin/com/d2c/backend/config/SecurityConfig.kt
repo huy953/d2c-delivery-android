@@ -73,6 +73,7 @@ class SecurityConfig(
                     .requestMatchers(HttpMethod.PUT, "/store/status").hasRole("BARISTA")
                     .requestMatchers(HttpMethod.POST, "/menu", "/vouchers").hasRole("BARISTA")
                     .requestMatchers(HttpMethod.PUT, "/menu/**").hasRole("BARISTA")
+                    .requestMatchers(HttpMethod.PATCH, "/menu/**").hasRole("BARISTA")
                     .requestMatchers(HttpMethod.DELETE, "/menu/**").hasRole("BARISTA")
                     .requestMatchers(HttpMethod.PATCH, "/orders/*/status").hasRole("BARISTA")
                     .requestMatchers(HttpMethod.POST, "/orders/*/call-shipper").hasRole("BARISTA")
