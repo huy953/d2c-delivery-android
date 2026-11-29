@@ -31,6 +31,9 @@ data class CreateOrderRequest(
     @field:NotBlank(message = "Địa chỉ giao hàng không được để trống")
     val deliveryAddress: String,
 
+    val lat: Double? = null,
+    val lng: Double? = null,
+
     val voucherCode: String? = null,
 
     @field:NotEmpty(message = "Đơn hàng phải có ít nhất 1 món")

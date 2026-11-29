@@ -64,6 +64,11 @@ class OrderEntity(
     @Column(length = 100)
     var externalShippingId: String? = null,
 
+    @Column(length = 100)
+    var quotationId: String? = null,
+
+    var quotationExpiresAt: LocalDateTime? = null,
+
     @OneToMany(
         mappedBy = "order",
         cascade = [CascadeType.ALL],

@@ -14,7 +14,13 @@ data class ShippingQuote(
  * Giúp chuyển đổi giữa bản giả lập (@Profile("mock")) và bản thật mà không phải sửa OrderService.
  */
 interface ShippingProvider {
-    fun quote(pickupAddress: String, dropoffAddress: String): ShippingQuote
+    fun quote(
+        pickupAddress: String,
+        dropoffAddress: String,
+        dropoffLat: Double? = null,
+        dropoffLng: Double? = null
+    ): ShippingQuote
+
     fun createDelivery(order: OrderEntity, quotationId: String? = null): String
 }
 

@@ -12,7 +12,12 @@ class MockShippingProvider(
     private val mockShippingSimulator: MockShippingSimulator
 ) : ShippingProvider {
 
-    override fun quote(pickupAddress: String, dropoffAddress: String): ShippingQuote {
+    override fun quote(
+        pickupAddress: String,
+        dropoffAddress: String,
+        dropoffLat: Double?,
+        dropoffLng: Double?
+    ): ShippingQuote {
         // Tính khoảng cách ổn định 1–10 km từ hash của địa chỉ giao
         val normalized = "${pickupAddress.trim().lowercase()}|${dropoffAddress.trim().lowercase()}"
         val distanceKm = (abs(normalized.hashCode()) % 10) + 1

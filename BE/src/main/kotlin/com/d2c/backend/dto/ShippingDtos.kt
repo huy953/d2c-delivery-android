@@ -5,7 +5,9 @@ import jakarta.validation.constraints.NotBlank
 
 data class ShippingQuoteRequest(
     @field:NotBlank(message = "Địa chỉ giao hàng không được để trống")
-    val deliveryAddress: String
+    val deliveryAddress: String,
+    val lat: Double? = null,
+    val lng: Double? = null
 )
 
 data class ShippingQuoteResponse(

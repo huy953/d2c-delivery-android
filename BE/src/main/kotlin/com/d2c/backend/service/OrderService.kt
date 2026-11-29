@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 @Service
@@ -43,7 +44,12 @@ class OrderService(
         val currentUser = getCurrentUser()
 
         // 2. Server tự tính phí ship và tính tiền đơn hàng dựa trên DB (không tin giá/phí ship FE gửi)
-        val shippingQuote = shippingProvider.quote(storeAddress, request.deliveryAddress)
+        val shippingQuote = shippingProvider.quote(
+            pickupAddress = storeAddress,
+            dropoffAddress = request.deliveryAddress,
+            dropoffLat = request.lat,
+            dropoffLng = request.lng
+        )
         val itemInputs = request.items.map {
             OrderItemInput(
                 foodId = it.foodId,
@@ -72,7 +78,9 @@ class OrderService(
             discountAmount = pricing.discountAmount,
             shippingFee = pricing.shippingFee,
             totalPrice = pricing.totalPrice,
-            voucherCode = pricing.voucherCode
+            voucherCode = pricing.voucherCode,
+            quotationId = shippingQuote.quotationId,
+            quotationExpiresAt = shippingQuote.quotationId?.let { LocalDateTime.now().plusMinutes(5) }
         )
 
         // 5. Lưu từng dòng riêng biệt kèm snapshot tên & đơn giá lúc đặt (không gộp dòng khác tùy chọn)
@@ -193,7 +201,7 @@ class OrderService(
             )
         }
 
-        val externalId = shippingProvider.createDelivery(order, null)
+        val externalId = shippingProvider.createDelivery(order, order.quotationId)
         order.externalShippingId = externalId
         order.shippingStatus = ShippingStatus.SEARCHING
         return toResponse(orderRepository.save(order))

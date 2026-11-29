@@ -83,17 +83,37 @@ BE/
 
 ## 🚀 Hướng dẫn chạy & kiểm tra
 
-1. **Biến môi trường** (tạo khi triển khai JWT / Shipper API, không ghi secret vào code):
+1. **Biến môi trường** (không ghi secret vào code):
    ```powershell
    $env:JWT_SECRET="your-256-bit-secret-key-here"
    ```
-2. **Build & Chạy server** (lắng nghe `0.0.0.0:8000`):
+2. **Chạy ở chế độ Mock (mặc định):**
    ```powershell
    cd BE
    .\gradlew.bat bootRun
    ```
-3. **Truy cập kiểm tra:**
+3. **Chạy ở chế độ Lalamove Sandbox (`@Profile("lalamove")`):**
+   ```powershell
+   $env:LALAMOVE_API_KEY="pk_test_..."
+   $env:LALAMOVE_API_SECRET="sk_test_..."
+   .\gradlew.bat bootRun --args="--spring.profiles.active=lalamove"
+   ```
+   - **Tọa độ giao hàng (`lat`/`lng`):** Nếu FE chưa gửi `lat`/`lng`, BE tạm dùng bảng tọa độ mẫu TP.HCM (Quận 1, Quận 3, Quận 7) để demo. **Bản thật cần FE gửi tọa độ `lat`/`lng` lấy từ Google Maps.**
+   - **Nhận Webhook Lalamove ở local bằng `ngrok`:**
+     1. Chạy `ngrok http 8000` để lấy URL HTTPS công khai (VD: `https://abc123.ngrok-free.app`).
+     2. Vào **Lalamove Partner Portal** → tab **Developers** → mục **Webhook** → chọn **Version 3** và dán URL `https://abc123.ngrok-free.app/webhooks/lalamove`.
+4. **Truy cập kiểm tra:**
    - Health check: `http://localhost:8000/health`
    - Swagger UI: `http://localhost:8000/swagger-ui.html`
    - H2 Console: `http://localhost:8000/h2-console` (JDBC URL: `jdbc:h2:file:./data/d2c`, User: `sa`, Password để trống)
    - Android Emulator: `http://10.0.2.2:8000`
+
+---
+
+## 🖱️ Chạy nhanh bằng file `.bat`
+
+- Nhấp đúp [run-be.bat](run-be.bat) để chạy server ở chế độ **Mock** (mặc định).
+- Nhấp đúp [run-be-lalamove.bat](run-be-lalamove.bat) để chạy server với **Lalamove Sandbox** (yêu cầu đã thiết lập `LALAMOVE_API_KEY` và `LALAMOVE_API_SECRET` qua `setx`).
+- **Nếu máy khác cài JDK ở đường dẫn khác:** mở file `.bat` bằng Notepad và sửa lại dòng `set "JAVA_HOME=..."` cho đúng thư mục JDK 17/21 trên máy đó.
+- **Tạo shortcut ra Desktop:** chuột phải vào `run-be.bat` (hoặc `run-be-lalamove.bat`) → **Send to** → **Desktop (create shortcut)**.
+- Bạn vẫn có thể chạy trực tiếp bằng lệnh terminal trong thư mục `BE/`: `.\gradlew.bat bootRun`.
