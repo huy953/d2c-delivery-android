@@ -27,4 +27,11 @@ interface VoucherRepository : JpaRepository<VoucherEntity, String> {
         """
     )
     fun consumeVoucherAtomically(@Param("code") code: String): Int
+
+    /**
+     * Hoàn lại 1 lượt sử dụng voucher khi đơn hàng bị hủy (đảm bảo usedCount không âm).
+     */
+    @Modifying
+    @Query("UPDATE VoucherEntity v SET v.usedCount = v.usedCount - 1 WHERE v.code = :code AND v.usedCount > 0")
+    fun refundVoucherAtomically(@Param("code") code: String): Int
 }

@@ -1,0 +1,20 @@
+package com.d2c.backend.service
+
+import com.d2c.backend.entity.OrderEntity
+
+data class ShippingQuote(
+    val fee: Int,
+    val distanceKm: Int,
+    val provider: String,
+    val quotationId: String? = null
+)
+
+/**
+ * Interface trừu tượng cho đối tác giao hàng (AhaMove / Lalamove / Mock).
+ * Giúp chuyển đổi giữa bản giả lập (@Profile("mock")) và bản thật mà không phải sửa OrderService.
+ */
+interface ShippingProvider {
+    fun quote(pickupAddress: String, dropoffAddress: String): ShippingQuote
+    fun createDelivery(order: OrderEntity, quotationId: String? = null): String
+}
+

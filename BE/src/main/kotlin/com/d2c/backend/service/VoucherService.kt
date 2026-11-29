@@ -137,6 +137,12 @@ class VoucherService(
         }
     }
 
+    @Transactional
+    fun refundVoucherIfPresent(code: String?) {
+        val normalizedCode = code?.trim()?.takeIf { it.isNotEmpty() }?.uppercase() ?: return
+        voucherRepository.refundVoucherAtomically(normalizedCode)
+    }
+
     private fun toResponse(entity: VoucherEntity): VoucherResponse = VoucherResponse(
         code = entity.code,
         description = entity.description,

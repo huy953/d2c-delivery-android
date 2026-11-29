@@ -19,7 +19,19 @@ enum class OrderStatus {
     NEW,
     PREPARING,
     READY,
-    CANCELLED
+    CANCELLED;
+
+    /**
+     * State machine chuyển trạng thái đơn hàng:
+     * - NEW -> PREPARING hoặc CANCELLED
+     * - PREPARING -> READY hoặc CANCELLED
+     * - READY và CANCELLED là trạng thái cuối, không thể chuyển tiếp
+     */
+    fun canTransitionTo(next: OrderStatus): Boolean = when (this) {
+        NEW -> next == PREPARING || next == CANCELLED
+        PREPARING -> next == READY || next == CANCELLED
+        READY, CANCELLED -> false
+    }
 }
 
 enum class ShippingStatus {

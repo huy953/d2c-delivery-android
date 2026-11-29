@@ -34,8 +34,9 @@ class PricingServiceTest {
             basePrice = 45000,
             isAvailable = true
         ).apply {
-            addOption(FoodOptionEntity(1L, this, OptionType.SIZE, "s2", "Size M (Vừa)", 5000))
-            addOption(FoodOptionEntity(2L, this, OptionType.TOPPING, "t1", "Thêm 1 Shot Espresso", 10000))
+            addOption(FoodOptionEntity(1L, this, OptionType.SIZE, "s1", "Size S (Nhỏ)", 0))
+            addOption(FoodOptionEntity(2L, this, OptionType.SIZE, "s2", "Size M (Vừa)", 5000))
+            addOption(FoodOptionEntity(3L, this, OptionType.TOPPING, "t1", "Thêm 1 Shot Espresso", 10000))
         }
 
         Mockito.`when`(foodItemRepository.findById("1")).thenReturn(Optional.of(cappuccino))
@@ -114,7 +115,7 @@ class PricingServiceTest {
         // 1 ly = 45k < 120k dù phí ship 100k cũng không được tính vào minSubTotal
         val ex = assertThrows(AppException::class.java) {
             pricingService.calculate(
-                items = listOf(OrderItemInput(foodId = "1", quantity = 1)),
+                items = listOf(OrderItemInput(foodId = "1", sizeId = "s1", quantity = 1)),
                 voucherCode = "KHAO20K",
                 shippingFee = 100000
             )
@@ -140,7 +141,7 @@ class PricingServiceTest {
 
         // Tiền món 45k, voucher 60k -> giảm tối đa 45k tiền món, vẫn phải trả đủ 25k phí ship
         val result = pricingService.calculate(
-            items = listOf(OrderItemInput(foodId = "1", quantity = 1)),
+            items = listOf(OrderItemInput(foodId = "1", sizeId = "s1", quantity = 1)),
             voucherCode = "BIG60K",
             shippingFee = 25000
         )

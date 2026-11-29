@@ -91,8 +91,18 @@ class PricingService(
                 )
             }
 
-            val selectedSize = input.sizeId?.trim()?.takeIf { it.isNotEmpty() }?.let { sizeCode ->
-                food.options.find { it.optionType == OptionType.SIZE && it.code == sizeCode }
+            val availableSizes = food.options.filter { it.optionType == OptionType.SIZE }
+            val cleanSizeId = input.sizeId?.trim()?.takeIf { it.isNotEmpty() }
+            if (availableSizes.isNotEmpty() && cleanSizeId == null) {
+                throw AppException(
+                    status = HttpStatus.BAD_REQUEST,
+                    errorCode = "SIZE_REQUIRED",
+                    message = "Vui lòng chọn size cho món ${food.name}"
+                )
+            }
+
+            val selectedSize = cleanSizeId?.let { sizeCode ->
+                availableSizes.find { it.code == sizeCode }
                     ?: throw AppException(
                         status = HttpStatus.BAD_REQUEST,
                         errorCode = "INVALID_OPTION",
