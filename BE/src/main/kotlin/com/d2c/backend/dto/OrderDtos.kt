@@ -3,6 +3,7 @@ package com.d2c.backend.dto
 import com.d2c.backend.entity.OrderStatus
 import com.d2c.backend.entity.ShippingStatus
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
@@ -58,6 +59,35 @@ data class OrderRatingResponse(
     val stars: Int,
     val comment: String?,
     val createdAt: String
+)
+
+data class RatingRequest(
+    @field:Min(1, message = "Số sao đánh giá phải từ 1 đến 5")
+    @field:Max(5, message = "Số sao đánh giá phải từ 1 đến 5")
+    val stars: Int,
+
+    val comment: String? = null
+)
+
+data class ReorderItemDto(
+    val foodId: String,
+    val drinkName: String,
+    val sizeId: String?,
+    val toppingIds: List<String>,
+    val quantity: Int,
+    val note: String,
+    val currentUnitPrice: Int
+)
+
+data class UnavailableReorderItemDto(
+    val foodId: String,
+    val drinkName: String,
+    val reason: String
+)
+
+data class ReorderResponse(
+    val items: List<ReorderItemDto>,
+    val unavailable: List<UnavailableReorderItemDto>
 )
 
 /**

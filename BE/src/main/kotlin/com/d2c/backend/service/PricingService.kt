@@ -17,6 +17,8 @@ data class OrderItemInput(
 
 data class CalculatedOrderItem(
     val foodItemId: String,
+    val sizeId: String?,
+    val toppingIds: List<String>,
     val drinkName: String,
     val unitPrice: Int,
     val quantity: Int,
@@ -136,6 +138,8 @@ class PricingService(
 
             CalculatedOrderItem(
                 foodItemId = food.id,
+                sizeId = selectedSize?.code,
+                toppingIds = selectedToppings.map { it.code },
                 drinkName = food.name,
                 unitPrice = unitPrice,
                 quantity = input.quantity,

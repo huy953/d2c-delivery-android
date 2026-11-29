@@ -3,6 +3,7 @@ package com.d2c.backend.service
 import com.d2c.backend.dto.*
 import com.d2c.backend.entity.*
 import com.d2c.backend.exception.AppException
+import com.d2c.backend.repository.FoodItemRepository
 import com.d2c.backend.repository.OrderRepository
 import com.d2c.backend.repository.RatingRepository
 import com.d2c.backend.repository.UserRepository
@@ -17,6 +18,7 @@ import java.time.format.DateTimeFormatter
 @Service
 class OrderService(
     private val orderRepository: OrderRepository,
+    private val foodItemRepository: FoodItemRepository,
     private val userRepository: UserRepository,
     private val ratingRepository: RatingRepository,
     private val storeService: StoreService,
@@ -79,6 +81,8 @@ class OrderService(
                 OrderItemEntity(
                     order = order,
                     foodItemId = calc.foodItemId,
+                    sizeId = calc.sizeId,
+                    toppingIds = calc.toppingIds.joinToString(","),
                     drinkName = calc.drinkName,
                     unitPrice = calc.unitPrice,
                     quantity = calc.quantity,
@@ -193,6 +197,96 @@ class OrderService(
         order.externalShippingId = externalId
         order.shippingStatus = ShippingStatus.SEARCHING
         return toResponse(orderRepository.save(order))
+    }
+
+    @Transactional
+    fun rateOrder(orderId: String, request: RatingRequest): OrderResponse {
+        val order = findOrderOrThrow(orderId)
+        val currentUser = getCurrentUser()
+
+        if (order.user.id != currentUser.id) {
+            throw AppException(
+                status = HttpStatus.FORBIDDEN,
+                errorCode = "FORBIDDEN",
+                message = "Bạn chỉ có thể đánh giá đơn hàng của chính mình"
+            )
+        }
+
+        if (order.shippingStatus != ShippingStatus.DELIVERED) {
+            throw AppException(
+                status = HttpStatus.BAD_REQUEST,
+                errorCode = "ORDER_NOT_DELIVERED",
+                message = "Chỉ có thể đánh giá sau khi đơn hàng đã giao thành công"
+            )
+        }
+
+        if (ratingRepository.existsByOrderOrderId(order.orderId)) {
+            throw AppException(
+                status = HttpStatus.CONFLICT,
+                errorCode = "ALREADY_RATED",
+                message = "Đơn hàng này đã được đánh giá rồi"
+            )
+        }
+
+        ratingRepository.save(
+            RatingEntity(
+                order = order,
+                stars = request.stars,
+                comment = request.comment?.trim()?.takeIf { it.isNotEmpty() }
+            )
+        )
+        return toResponse(order)
+    }
+
+    @Transactional(readOnly = true)
+    fun reorder(orderId: String): ReorderResponse {
+        val order = findOrderOrThrow(orderId)
+        enforceOrderReadAccess(order)
+
+        val availableItems = mutableListOf<ReorderItemDto>()
+        val unavailableItems = mutableListOf<UnavailableReorderItemDto>()
+
+        order.items.forEach { oldItem ->
+            val food = foodItemRepository.findById(oldItem.foodItemId).orElse(null)
+            if (food == null || !food.isAvailable) {
+                unavailableItems.add(
+                    UnavailableReorderItemDto(
+                        foodId = oldItem.foodItemId,
+                        drinkName = oldItem.drinkName,
+                        reason = if (food == null) "Món không còn trong thực đơn" else "Món hiện đã ngừng bán"
+                    )
+                )
+                return@forEach
+            }
+
+            val currentSizes = food.options.filter { it.optionType == OptionType.SIZE }
+            val matchedSize = oldItem.sizeId?.let { sId -> currentSizes.find { it.code == sId } }
+                ?: currentSizes.firstOrNull()
+
+            val requestedToppingIds = oldItem.toppingIds.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            val currentToppings = food.options.filter {
+                it.optionType == OptionType.TOPPING && it.code in requestedToppingIds
+            }
+
+            // Tính lại đơn giá theo bảng giá HIỆN TẠI của quán
+            val currentUnitPrice = food.basePrice +
+                (matchedSize?.extraPrice ?: 0) +
+                currentToppings.sumOf { it.extraPrice }
+
+            availableItems.add(
+                ReorderItemDto(
+                    foodId = food.id,
+                    drinkName = food.name,
+                    sizeId = matchedSize?.code,
+                    toppingIds = currentToppings.map { it.code },
+                    quantity = oldItem.quantity,
+                    note = oldItem.note,
+                    currentUnitPrice = currentUnitPrice
+                )
+            )
+        }
+
+        return ReorderResponse(items = availableItems, unavailable = unavailableItems)
     }
 
     private fun cancelAndRefund(order: OrderEntity, fullReason: String) {

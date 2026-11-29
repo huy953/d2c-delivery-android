@@ -3,6 +3,8 @@ package com.d2c.backend.controller
 import com.d2c.backend.dto.CancelOrderRequest
 import com.d2c.backend.dto.CreateOrderRequest
 import com.d2c.backend.dto.OrderResponse
+import com.d2c.backend.dto.RatingRequest
+import com.d2c.backend.dto.ReorderResponse
 import com.d2c.backend.dto.UpdateOrderStatusRequest
 import com.d2c.backend.entity.OrderStatus
 import com.d2c.backend.service.OrderService
@@ -60,6 +62,21 @@ class OrderController(
     @Operation(summary = "(Barista) Gọi Shipper khi đơn đã READY và chưa gọi tài xế")
     fun callShipper(@PathVariable orderId: String): OrderResponse {
         return orderService.callShipper(orderId)
+    }
+
+    @PostMapping("/{orderId}/rating")
+    @Operation(summary = "(User) Đánh giá đơn hàng 1-5 sao sau khi giao thành công")
+    fun rateOrder(
+        @PathVariable orderId: String,
+        @Valid @RequestBody request: RatingRequest
+    ): OrderResponse {
+        return orderService.rateOrder(orderId, request)
+    }
+
+    @GetMapping("/{orderId}/reorder")
+    @Operation(summary = "Lấy lại danh sách món của đơn cũ kèm giá hiện tại để đặt lại")
+    fun reorder(@PathVariable orderId: String): ReorderResponse {
+        return orderService.reorder(orderId)
     }
 }
 
