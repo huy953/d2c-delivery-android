@@ -37,6 +37,9 @@ import com.example.drinkapp.model.ShippingStatus
 @Composable
 fun ProfileScreen(
     orders: List<BaristaOrder>,
+    fullName: String = "",
+    phone: String = "",
+    address: String = "",
     cartItemCount: Int = 0,
     selectedNavIndex: Int = 3,
     onSelectNav: (Int) -> Unit = {},
@@ -121,7 +124,7 @@ fun ProfileScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column {
                                 Text(
-                                    text = "Trần Gia Huy",
+                                    text = fullName.ifBlank { "Khách hàng" },
                                     fontSize = 19.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = CoffeeDark
@@ -150,13 +153,13 @@ fun ProfileScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Phone, contentDescription = null, tint = CoffeeMuted, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("0901 234 567", fontSize = 14.sp, color = CoffeeDark)
+                            Text(phone.ifBlank { "Chưa cập nhật SĐT" }, fontSize = 14.sp, color = CoffeeDark)
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.LocationOn, contentDescription = null, tint = CoffeeMuted, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("19 Nguyễn Hữu Thọ, Quận 7, TP.HCM", fontSize = 14.sp, color = CoffeeDark)
+                            Text(address.ifBlank { "Chưa cập nhật địa chỉ" }, fontSize = 14.sp, color = CoffeeDark)
                         }
                     }
                 }

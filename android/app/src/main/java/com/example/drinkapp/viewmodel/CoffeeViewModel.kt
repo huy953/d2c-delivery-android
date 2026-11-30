@@ -1,14 +1,20 @@
 package com.example.drinkapp.viewmodel
 
+import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.drinkapp.data.CoffeeRepository
 import com.example.drinkapp.model.*
+import kotlinx.coroutines.launch
 
-class CoffeeViewModel : ViewModel() {
+class CoffeeViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = CoffeeRepository(application)
 
     // 1. Danh sách thực đơn
     val menuList = mutableStateListOf<DrinkItem>().apply {
@@ -29,31 +35,104 @@ class CoffeeViewModel : ViewModel() {
         addAll(sampleVouchers)
     }
 
-    // 5. Quản lý màn hình & Vai trò đăng nhập
+    // 5. Quản lý màn hình, Xác thực & Vai trò đăng nhập
     var currentScreen by mutableStateOf("LOGIN") // "LOGIN", "MAIN_TABS", "DETAIL", "CART", "CHECKOUT", "BARISTA", "SEARCH"
     var userRole by mutableStateOf("") // "USER" hoặc "BARISTA"
+    var userFullName by mutableStateOf("")
+    var userPhone by mutableStateOf("")
+    var userAddress by mutableStateOf("")
+    var isAuthLoading by mutableStateOf(false)
+    var authError by mutableStateOf<String?>(null)
     var selectedNavTab by mutableIntStateOf(0)
     var selectedDrink by mutableStateOf<DrinkItem?>(null)
 
     // 6. Quản lý trạng thái hoạt động của Quán
     var storeStatus by mutableStateOf("Đang mở cửa") // "Đang mở cửa", "Quán bận 15 phút", "Quán bận 30 phút", "Quán bận 1 tiếng", "Đã đóng cửa"
 
+    init {
+        // Nếu còn token trong SharedPreferences thì tự động vào thẳng màn hình theo role
+        val savedToken = repository.tokenStore.getToken()
+        val savedRole = repository.tokenStore.getRole()
+        if (savedToken != null && savedRole != null) {
+            userRole = savedRole
+            userFullName = repository.tokenStore.getFullName()
+            userPhone = repository.tokenStore.getPhone()
+            userAddress = repository.tokenStore.getAddress()
+            currentScreen = if (savedRole == "BARISTA") "BARISTA" else "MAIN_TABS"
+        }
+    }
+
     fun updateStoreStatus(status: String) {
         storeStatus = status
     }
 
-    fun login(role: String) {
-        userRole = role
-        if (role == "BARISTA") {
-            currentScreen = "BARISTA"
-        } else {
-            selectedNavTab = 0
-            currentScreen = "MAIN_TABS"
+    fun clearAuthError() {
+        authError = null
+    }
+
+    fun login(username: String, password: String) {
+        viewModelScope.launch {
+            isAuthLoading = true
+            authError = null
+            repository.login(username.trim(), password)
+                .onSuccess { auth ->
+                    userRole = auth.role
+                    userFullName = auth.fullName
+                    userPhone = auth.phone
+                    userAddress = auth.address
+                    if (auth.role == "BARISTA") {
+                        currentScreen = "BARISTA"
+                    } else {
+                        selectedNavTab = 0
+                        currentScreen = "MAIN_TABS"
+                    }
+                }
+                .onFailure { err ->
+                    authError = err.message ?: "Đăng nhập thất bại"
+                }
+            isAuthLoading = false
+        }
+    }
+
+    fun register(
+        username: String,
+        password: String,
+        fullName: String,
+        phone: String,
+        address: String
+    ) {
+        viewModelScope.launch {
+            isAuthLoading = true
+            authError = null
+            repository.register(
+                username = username.trim(),
+                password = password,
+                fullName = fullName.trim(),
+                phone = phone.trim(),
+                address = address.trim()
+            )
+                .onSuccess { auth ->
+                    userRole = auth.role
+                    userFullName = auth.fullName
+                    userPhone = auth.phone
+                    userAddress = auth.address
+                    selectedNavTab = 0
+                    currentScreen = "MAIN_TABS"
+                }
+                .onFailure { err ->
+                    authError = err.message ?: "Đăng ký thất bại"
+                }
+            isAuthLoading = false
         }
     }
 
     fun logout() {
+        repository.logout()
         userRole = ""
+        userFullName = ""
+        userPhone = ""
+        userAddress = ""
+        authError = null
         currentScreen = "LOGIN"
     }
 

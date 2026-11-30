@@ -40,8 +40,14 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
         when (vm.currentScreen) {
             "LOGIN" -> {
                 LoginScreen(
-                    onLoginSuccess = { role ->
-                        vm.login(role)
+                    isLoading = vm.isAuthLoading,
+                    serverError = vm.authError,
+                    onClearError = { vm.clearAuthError() },
+                    onLogin = { username, password ->
+                        vm.login(username, password)
+                    },
+                    onRegister = { username, password, fullName, phone, address ->
+                        vm.register(username, password, fullName, phone, address)
                     }
                 )
             }
@@ -73,6 +79,9 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
                     )
                     3 -> ProfileScreen(
                         orders = vm.baristaOrders,
+                        fullName = vm.userFullName,
+                        phone = vm.userPhone,
+                        address = vm.userAddress,
                         cartItemCount = vm.cartItems.sumOf { it.quantity },
                         selectedNavIndex = vm.selectedNavTab,
                         onSelectNav = { vm.selectedNavTab = it },
