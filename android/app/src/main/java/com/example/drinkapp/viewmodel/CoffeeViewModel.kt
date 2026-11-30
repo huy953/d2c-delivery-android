@@ -8,9 +8,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.drinkapp.data.ApiException
 import com.example.drinkapp.data.CoffeeRepository
+import com.example.drinkapp.data.CreateOrderItemRequest
+import com.example.drinkapp.data.CreateOrderRequest
 import com.example.drinkapp.data.FoodItemUpsertRequest
 import com.example.drinkapp.data.FoodOptionDto
+import com.example.drinkapp.data.OrderResponse
 import com.example.drinkapp.model.*
 import kotlinx.coroutines.launch
 
@@ -33,10 +37,25 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         addAll(sampleBaristaOrders)
     }
 
-    // 4. Danh sách mã khuyến mãi (Vouchers)
-    val voucherList = mutableStateListOf<Voucher>().apply {
-        addAll(sampleVouchers)
-    }
+    // 4. Danh sách mã khuyến mãi (Vouchers) lấy từ GET /vouchers
+    val voucherList = mutableStateListOf<Voucher>()
+
+    // State cho màn Checkout (Báo giá ship, Validate voucher, Đặt đơn)
+    var quotedShippingFee by mutableIntStateOf(0)
+    var quotedDistanceKm by mutableIntStateOf(0)
+    var quotedProvider by mutableStateOf("")
+    var isQuotingShipping by mutableStateOf(false)
+    var shippingQuoteError by mutableStateOf<String?>(null)
+
+    var isValidatingVoucher by mutableStateOf(false)
+    var validatedDiscountAmount by mutableIntStateOf(0)
+    var voucherValidationMessage by mutableStateOf("")
+    var isVoucherValid by mutableStateOf(false)
+    var appliedVoucherCode by mutableStateOf<String?>(null)
+
+    var isPlacingOrder by mutableStateOf(false)
+    var checkoutError by mutableStateOf<String?>(null)
+    var lastPlacedOrder by mutableStateOf<OrderResponse?>(null)
 
     // 5. Quản lý màn hình, Xác thực & Vai trò đăng nhập
     var currentScreen by mutableStateOf("LOGIN") // "LOGIN", "MAIN_TABS", "DETAIL", "CART", "CHECKOUT", "BARISTA", "SEARCH"
@@ -97,9 +116,19 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     storeStatusLabel = status.label
                 }
 
+            loadVouchersInternal()
+
             isMenuLoading = false
             isRefreshing = false
         }
+    }
+
+    private suspend fun loadVouchersInternal() {
+        repository.getVouchers()
+            .onSuccess { list ->
+                voucherList.clear()
+                voucherList.addAll(list)
+            }
     }
 
     fun updateStoreStatus(statusCode: String) {
@@ -217,38 +246,119 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         currentScreen = "MAIN_TABS"
     }
 
+    fun quoteShipping(deliveryAddress: String) {
+        val cleanAddress = deliveryAddress.trim()
+        if (cleanAddress.isEmpty()) {
+            quotedShippingFee = 0
+            quotedDistanceKm = 0
+            quotedProvider = ""
+            shippingQuoteError = null
+            return
+        }
+        viewModelScope.launch {
+            isQuotingShipping = true
+            shippingQuoteError = null
+            repository.quoteShipping(cleanAddress)
+                .onSuccess { quote ->
+                    quotedShippingFee = quote.fee
+                    quotedDistanceKm = quote.distanceKm
+                    quotedProvider = quote.provider
+                }
+                .onFailure { err ->
+                    shippingQuoteError = err.message ?: "Không thể tính phí giao hàng"
+                }
+            isQuotingShipping = false
+        }
+    }
+
+    fun validateVoucher(code: String, subTotal: Int) {
+        val cleanCode = code.trim().uppercase()
+        if (cleanCode.isEmpty()) {
+            clearVoucherValidation()
+            return
+        }
+        viewModelScope.launch {
+            isValidatingVoucher = true
+            repository.validateVoucher(cleanCode, subTotal)
+                .onSuccess { resp ->
+                    isVoucherValid = resp.valid
+                    validatedDiscountAmount = resp.discountAmount
+                    voucherValidationMessage = resp.message
+                    appliedVoucherCode = if (resp.valid) cleanCode else null
+                }
+                .onFailure { err ->
+                    isVoucherValid = false
+                    validatedDiscountAmount = 0
+                    voucherValidationMessage = err.message ?: "Không kiểm tra được mã giảm giá"
+                    appliedVoucherCode = null
+                }
+            isValidatingVoucher = false
+        }
+    }
+
+    fun clearVoucherValidation() {
+        isVoucherValid = false
+        validatedDiscountAmount = 0
+        voucherValidationMessage = ""
+        appliedVoucherCode = null
+    }
+
+    fun clearCheckoutError() {
+        checkoutError = null
+    }
+
     fun placeDeliveryOrder(
         customerName: String,
         phoneNumber: String,
         deliveryAddress: String,
-        totalAmount: Int,
-        appliedVoucherCode: String? = null
+        voucherCode: String? = null
     ) {
-        val orderDetails = cartItems.map { item ->
-            OrderItemDetail(
-                drinkName = item.drink.name,
-                quantity = item.quantity,
-                sizeAndToppings = item.optionsSummary.ifBlank { "Tiêu chuẩn" },
-                note = item.note
+        viewModelScope.launch {
+            isPlacingOrder = true
+            checkoutError = null
+
+            val requestItems = cartItems.map { item ->
+                CreateOrderItemRequest(
+                    foodId = item.drink.id,
+                    sizeId = item.selectedSize?.id,
+                    toppingIds = item.selectedToppings.map { it.id },
+                    quantity = item.quantity,
+                    note = item.note
+                )
+            }
+            val request = CreateOrderRequest(
+                customerName = customerName.trim(),
+                customerPhone = phoneNumber.trim(),
+                deliveryAddress = deliveryAddress.trim(),
+                voucherCode = voucherCode?.trim()?.takeIf { it.isNotEmpty() },
+                items = requestItems
             )
+
+            repository.createOrder(request)
+                .onSuccess { orderResp ->
+                    baristaOrders.add(0, orderResp.toBaristaOrder())
+                    cartItems.clear()
+                    clearVoucherValidation()
+                    lastPlacedOrder = orderResp
+                    loadVouchersInternal()
+                }
+                .onFailure { err ->
+                    val apiErr = err as? ApiException
+                    checkoutError = when (apiErr?.errorCode) {
+                        "STORE_UNAVAILABLE" -> apiErr.message.ifBlank { "Quán hiện đang bận hoặc đã đóng cửa, không thể đặt đơn." }
+                        "VOUCHER_EXHAUSTED" -> apiErr.message.ifBlank { "Mã giảm giá đã hết lượt sử dụng hoặc hết hạn." }
+                        "SIZE_REQUIRED" -> apiErr.message.ifBlank { "Vui lòng chọn size cho món." }
+                        else -> err.message ?: "Đặt hàng thất bại, vui lòng thử lại."
+                    }
+                }
+            isPlacingOrder = false
         }
+    }
 
-        val newOrder = BaristaOrder(
-            orderId = "#CF-${105 + baristaOrders.size}",
-            customerName = customerName,
-            customerPhone = phoneNumber,
-            deliveryAddress = deliveryAddress,
-            orderTime = "Vừa xong",
-            status = OrderStatus.NEW,
-            items = orderDetails,
-            totalPrice = totalAmount
-        )
-
-        baristaOrders.add(0, newOrder)
-        cartItems.clear()
-
-        // Trừ 1 lượt sử dụng voucher nếu có
-        appliedVoucherCode?.let { consumeVoucher(it) }
+    fun acknowledgeOrderSuccess() {
+        lastPlacedOrder = null
+        selectedNavTab = 3 // Chuyển sang tab Đơn hàng (ProfileScreen)
+        currentScreen = "MAIN_TABS"
     }
     
     // Giả lập API gọi Shipper sang Backend / Lalamove
@@ -276,17 +386,6 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             baristaOrders[idx] = baristaOrders[idx].copy(
                 shippingStatus = ShippingStatus.DELIVERED
             )
-        }
-    }
-
-    // Trừ lượt dùng voucher khi đặt đơn thành công
-    fun consumeVoucher(code: String) {
-        val idx = voucherList.indexOfFirst { it.code.equals(code, ignoreCase = true) }
-        if (idx != -1) {
-            val current = voucherList[idx]
-            if (current.remainingUsage > 0) {
-                voucherList[idx] = current.copy(remainingUsage = current.remainingUsage - 1)
-            }
         }
     }
 

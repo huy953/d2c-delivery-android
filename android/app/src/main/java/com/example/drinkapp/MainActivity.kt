@@ -127,9 +127,31 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
                     vouchers = vm.voucherList,
                     canOrder = vm.canPlaceOrder,
                     storeStatusLabel = vm.storeStatusLabel,
-                    onBackClick = { vm.currentScreen = "MAIN_TABS" },
-                    onOrderConfirmed = { name, phone, address, _, total, appliedVoucherCode ->
-                        vm.placeDeliveryOrder(name, phone, address, total, appliedVoucherCode)
+                    defaultName = vm.userFullName,
+                    defaultPhone = vm.userPhone,
+                    defaultAddress = vm.userAddress,
+                    quotedShippingFee = vm.quotedShippingFee,
+                    quotedDistanceKm = vm.quotedDistanceKm,
+                    quotedProvider = vm.quotedProvider,
+                    isQuotingShipping = vm.isQuotingShipping,
+                    shippingQuoteError = vm.shippingQuoteError,
+                    onQuoteShipping = { addr -> vm.quoteShipping(addr) },
+                    validatedDiscountAmount = vm.validatedDiscountAmount,
+                    voucherValidationMessage = vm.voucherValidationMessage,
+                    isVoucherValid = vm.isVoucherValid,
+                    appliedVoucherCode = vm.appliedVoucherCode,
+                    isValidatingVoucher = vm.isValidatingVoucher,
+                    onValidateVoucher = { code, subTotal -> vm.validateVoucher(code, subTotal) },
+                    isPlacingOrder = vm.isPlacingOrder,
+                    checkoutError = vm.checkoutError,
+                    lastPlacedOrder = vm.lastPlacedOrder,
+                    onOrderSuccessDismiss = { vm.acknowledgeOrderSuccess() },
+                    onBackClick = {
+                        vm.clearCheckoutError()
+                        vm.currentScreen = "MAIN_TABS"
+                    },
+                    onOrderConfirmed = { name, phone, address, appliedVoucherCode ->
+                        vm.placeDeliveryOrder(name, phone, address, appliedVoucherCode)
                     }
                 )
             }

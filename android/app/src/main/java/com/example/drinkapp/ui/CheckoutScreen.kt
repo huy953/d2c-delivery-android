@@ -32,11 +32,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.drinkapp.data.OrderResponse
 import com.example.drinkapp.model.CartItem
-import com.example.drinkapp.model.DiscountType
 import com.example.drinkapp.model.Voucher
 import com.example.drinkapp.model.sampleCartItems
 import com.example.drinkapp.model.sampleVouchers
+import kotlinx.coroutines.delay
 
 @Composable
 fun CheckoutScreen(
@@ -44,79 +45,60 @@ fun CheckoutScreen(
     vouchers: List<Voucher> = sampleVouchers,
     canOrder: Boolean = true,
     storeStatusLabel: String = "Đang mở cửa",
+    defaultName: String = "",
+    defaultPhone: String = "",
+    defaultAddress: String = "",
+    quotedShippingFee: Int = 0,
+    quotedDistanceKm: Int = 0,
+    quotedProvider: String = "",
+    isQuotingShipping: Boolean = false,
+    shippingQuoteError: String? = null,
+    onQuoteShipping: (String) -> Unit = {},
+    validatedDiscountAmount: Int = 0,
+    voucherValidationMessage: String = "",
+    isVoucherValid: Boolean = false,
+    appliedVoucherCode: String? = null,
+    isValidatingVoucher: Boolean = false,
+    onValidateVoucher: (code: String, subTotal: Int) -> Unit = { _, _ -> },
+    isPlacingOrder: Boolean = false,
+    checkoutError: String? = null,
+    lastPlacedOrder: OrderResponse? = null,
+    onOrderSuccessDismiss: () -> Unit = {},
     onBackClick: () -> Unit = {},
     onOrderConfirmed: (
         customerName: String,
         phoneNumber: String,
         deliveryAddress: String,
-        paymentMethod: String,
-        totalAmount: Int,
         appliedVoucherCode: String?
-    ) -> Unit = { _, _, _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _ -> }
 ) {
-    var customerName by remember { mutableStateOf("") }
-    var phoneNumber by remember { mutableStateOf("") }
-    var deliveryAddress by remember { mutableStateOf("") }
+    var customerName by remember { mutableStateOf(defaultName) }
+    var phoneNumber by remember { mutableStateOf(defaultPhone) }
+    var deliveryAddress by remember { mutableStateOf(defaultAddress) }
     var deliveryNote by remember { mutableStateOf("") }
 
     // State cho mã giảm giá
-    var promoCodeInput by remember { mutableStateOf("") }
-    var appliedPromoCode by remember { mutableStateOf<String?>(null) }
+    var promoCodeInput by remember { mutableStateOf(appliedVoucherCode ?: "") }
     var showVoucherListDialog by remember { mutableStateOf(false) }
 
     // 0: Tiền mặt khi nhận hàng (COD) | 1: Chuyển khoản QR
     var paymentMethod by remember { mutableIntStateOf(0) }
-    var showSuccessDialog by remember { mutableStateOf(false) }
     var showErrorText by remember { mutableStateOf(false) }
+
+    // Tự động gọi POST /shipping/quote sau khi khách ngừng gõ địa chỉ 800ms
+    LaunchedEffect(deliveryAddress) {
+        if (deliveryAddress.isNotBlank()) {
+            delay(800)
+            onQuoteShipping(deliveryAddress)
+        }
+    }
 
     // Tạm tính tiền món ăn
     val subTotal = cartItems.sumOf { it.totalPrice }
+    val shippingFee = quotedShippingFee
+    val discountAmount = if (isVoucherValid) validatedDiscountAmount else 0
 
-    // Báo giá phí ship tự động dựa theo khoảng cách địa chỉ nhập vào (5.000đ/km, tối thiểu 15.000đ)
-    val (estimatedDistanceKm, estimatedPartner) = remember(deliveryAddress) {
-        if (deliveryAddress.isBlank()) {
-            Pair(2.4, "AhaMove")
-        } else {
-            val dist = (1.5 + (deliveryAddress.trim().length % 12) * 0.3).coerceIn(1.2, 8.5)
-            val rounded = Math.round(dist * 10.0) / 10.0
-            Pair(rounded, "AhaMove")
-        }
-    }
-
-    val shippingFee = remember(estimatedDistanceKm) {
-        val feePerKm = 5000
-        val calculated = (estimatedDistanceKm * feePerKm).toInt()
-        calculated.coerceAtLeast(15000)
-    }
-
-    // Kiểm tra và tính toán giảm giá từ danh sách Vouchers động
-    val matchedVoucher = remember(vouchers, appliedPromoCode) {
-        if (appliedPromoCode.isNullOrBlank()) null
-        else vouchers.find { it.code.equals(appliedPromoCode, ignoreCase = true) }
-    }
-
-    val (discountAmount, promoMessage, isAppliedSuccess) = remember(subTotal, matchedVoucher, appliedPromoCode) {
-        if (appliedPromoCode.isNullOrBlank()) {
-            Triple(0, "", false)
-        } else if (matchedVoucher == null) {
-            Triple(0, "Mã $appliedPromoCode không tồn tại trên hệ thống!", false)
-        } else if (matchedVoucher.remainingUsage <= 0) {
-            Triple(0, "Mã ${matchedVoucher.code} đã hết lượt sử dụng!", false)
-        } else if (subTotal < matchedVoucher.minSubTotal) {
-            Triple(0, "Mã ${matchedVoucher.code} chỉ áp dụng cho đơn có tiền món từ ${formatVnd(matchedVoucher.minSubTotal)} trở lên!", false)
-        } else {
-            val calculated = when (matchedVoucher.discountType) {
-                DiscountType.PERCENT -> {
-                    val raw = (subTotal * (matchedVoucher.discountValue / 100.0)).toInt()
-                    if (matchedVoucher.maxDiscount > 0) raw.coerceAtMost(matchedVoucher.maxDiscount) else raw
-                }
-                DiscountType.FIXED_AMOUNT -> matchedVoucher.discountValue
-            }
-            Triple(calculated, "Đã áp dụng mã ${matchedVoucher.code} (-${formatVnd(calculated)} tiền món)", true)
-        }
-    }
-
-    // Công thức: Tổng cộng = (Tạm tính món - Giảm giá món) + Phí giao hàng
+    // Công thức ước tính trên UI trước khi server chốt: (Tạm tính món - Giảm giá món) + Phí giao hàng
     val finalTotal = (subTotal - discountAmount).coerceAtLeast(0) + shippingFee
 
     Scaffold(
@@ -185,31 +167,35 @@ fun CheckoutScreen(
                                 showErrorText = true
                             } else {
                                 showErrorText = false
-                                val methodText = if (paymentMethod == 0) "Tiền mặt (COD)" else "Chuyển khoản QR"
                                 onOrderConfirmed(
                                     customerName.trim(),
                                     phoneNumber.trim(),
                                     deliveryAddress.trim(),
-                                    methodText,
-                                    finalTotal,
-                                    if (isAppliedSuccess) appliedPromoCode else null
+                                    if (isVoucherValid) appliedVoucherCode else null
                                 )
-                                showSuccessDialog = true
                             }
                         },
-                        enabled = canOrder,
+                        enabled = canOrder && !isPlacingOrder,
                         colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
                         shape = RoundedCornerShape(20.dp),
                         modifier = Modifier
                             .width(185.dp)
                             .height(52.dp)
                     ) {
-                        Text(
-                            text = if (canOrder) "Đặt giao hàng" else storeStatusLabel,
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (isPlacingOrder) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        } else {
+                            Text(
+                                text = if (canOrder) "Đặt giao hàng" else storeStatusLabel,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -227,32 +213,50 @@ fun CheckoutScreen(
                 CheckoutSectionCard(title = "Thông tin nhận hàng") {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(CreamBackground)
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.DeliveryDining,
-                            contentDescription = null,
-                            tint = CoffeePrimary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "Khoảng cách ước tính: $estimatedDistanceKm km — Đối tác $estimatedPartner",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeeDark
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeliveryDining,
+                                contentDescription = null,
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(24.dp)
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Phí giao hàng: ${formatVnd(shippingFee)} (5.000đ/km, tối thiểu 15.000đ)",
-                                fontSize = 12.sp,
-                                color = CoffeeMuted
-                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                val quoteTitle = when {
+                                    isQuotingShipping -> "Đang tính phí giao hàng..."
+                                    quotedProvider.isNotBlank() -> "$quotedDistanceKm km — Đối tác $quotedProvider"
+                                    else -> "Nhập địa chỉ để tính phí ship"
+                                }
+                                Text(
+                                    text = quoteTitle,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CoffeeDark
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = shippingQuoteError ?: "Phí giao hàng: ${formatVnd(shippingFee)}",
+                                    fontSize = 12.sp,
+                                    color = if (shippingQuoteError != null) Color(0xFFD32F2F) else CoffeeMuted
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = { onQuoteShipping(deliveryAddress) },
+                            enabled = deliveryAddress.isNotBlank() && !isQuotingShipping,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("Tính phí ship", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CoffeePrimary)
                         }
                     }
 
@@ -337,6 +341,15 @@ fun CheckoutScreen(
                             fontWeight = FontWeight.Medium
                         )
                     }
+                    if (!checkoutError.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = checkoutError,
+                            color = Color(0xFFD32F2F),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
 
@@ -407,13 +420,18 @@ fun CheckoutScreen(
 
                         Button(
                             onClick = {
-                                appliedPromoCode = promoCodeInput.trim().uppercase()
+                                onValidateVoucher(promoCodeInput.trim().uppercase(), subTotal)
                             },
+                            enabled = !isValidatingVoucher && promoCodeInput.isNotBlank(),
                             colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.height(52.dp)
                         ) {
-                            Text("Áp dụng", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (isValidatingVoucher) "..." else "Áp dụng",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
 
@@ -439,13 +457,13 @@ fun CheckoutScreen(
                         )
                     }
 
-                    if (promoMessage.isNotBlank()) {
+                    if (voucherValidationMessage.isNotBlank()) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = promoMessage,
+                            text = voucherValidationMessage,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = if (isAppliedSuccess) Color(0xFF2E7D32) else Color(0xFFD32F2F)
+                            color = if (isVoucherValid) Color(0xFF2E7D32) else Color(0xFFD32F2F)
                         )
                     }
                 }
@@ -488,7 +506,7 @@ fun CheckoutScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Giảm giá món ($appliedPromoCode)", fontSize = 14.sp, color = CoffeeMuted)
+                            Text("Giảm giá món (${appliedVoucherCode ?: ""})", fontSize = 14.sp, color = CoffeeMuted)
                             Text(
                                 text = "-${formatVnd(discountAmount)}",
                                 fontSize = 14.sp,
@@ -502,7 +520,8 @@ fun CheckoutScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Phí giao hàng ($estimatedDistanceKm km)", fontSize = 14.sp, color = CoffeeMuted)
+                        val distText = if (quotedDistanceKm > 0) " (${quotedDistanceKm} km)" else ""
+                        Text("Phí giao hàng$distText", fontSize = 14.sp, color = CoffeeMuted)
                         Text(formatVnd(shippingFee), fontSize = 14.sp, color = CoffeeDark)
                     }
 
@@ -558,7 +577,7 @@ fun CheckoutScreen(
                                 .fillMaxWidth()
                                 .clickable(enabled = isEligible) {
                                     promoCodeInput = v.code
-                                    appliedPromoCode = v.code
+                                    onValidateVoucher(v.code, subTotal)
                                     showVoucherListDialog = false
                                 }
                         ) {
@@ -575,7 +594,7 @@ fun CheckoutScreen(
                                 Button(
                                     onClick = {
                                         promoCodeInput = v.code
-                                        appliedPromoCode = v.code
+                                        onValidateVoucher(v.code, subTotal)
                                         showVoucherListDialog = false
                                     },
                                     enabled = isEligible,
@@ -598,10 +617,10 @@ fun CheckoutScreen(
         )
     }
 
-    // Hộp thoại xác nhận đặt đơn thành công
-    if (showSuccessDialog) {
+    // Hộp thoại xác nhận đặt đơn thành công (hiển thị đúng totalPrice do server trả về)
+    if (lastPlacedOrder != null) {
         AlertDialog(
-            onDismissRequest = { showSuccessDialog = false },
+            onDismissRequest = onOrderSuccessDismiss,
             containerColor = CardSurface,
             shape = RoundedCornerShape(24.dp),
             icon = {
@@ -614,29 +633,26 @@ fun CheckoutScreen(
             },
             title = {
                 Text(
-                    text = "Đặt giao hàng thành công!",
+                    text = "Đặt đơn ${lastPlacedOrder.orderId} thành công!",
                     fontWeight = FontWeight.Bold,
                     color = CoffeeDark
                 )
             },
             text = {
                 Text(
-                    text = "Quán đã nhận đơn và đang chuẩn bị pha chế. Tài xế AhaMove sẽ giao đến địa chỉ: $deliveryAddress ($estimatedDistanceKm km).",
+                    text = "Tổng thanh toán: ${formatVnd(lastPlacedOrder.totalPrice)} (tiền món ${formatVnd(lastPlacedOrder.subTotal)}, giảm ${formatVnd(lastPlacedOrder.discountAmount)}, ship ${formatVnd(lastPlacedOrder.shippingFee)}).\nQuán đang chuẩn bị pha chế cho bạn!",
                     color = CoffeeMuted,
                     fontSize = 14.sp
                 )
             },
             confirmButton = {
                 Button(
-                    onClick = {
-                        showSuccessDialog = false
-                        onBackClick()
-                    },
+                    onClick = onOrderSuccessDismiss,
                     colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Quay về trang chủ", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Xem đơn hàng của bạn", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         )
