@@ -49,8 +49,9 @@ fun CheckoutScreen(
     defaultPhone: String = "",
     defaultAddress: String = "",
     quotedShippingFee: Int = 0,
-    quotedDistanceKm: Int = 0,
+    quotedDistanceKm: Double = 0.0,
     quotedProvider: String = "",
+    isLocationInaccurate: Boolean = false,
     isQuotingShipping: Boolean = false,
     shippingQuoteError: String? = null,
     onQuoteShipping: (String) -> Unit = {},
@@ -249,6 +250,13 @@ fun CheckoutScreen(
                                     fontSize = 12.sp,
                                     color = if (shippingQuoteError != null) Color(0xFFD32F2F) else CoffeeMuted
                                 )
+                                if (isLocationInaccurate && shippingQuoteError == null) {
+                                    Text(
+                                        text = "Không xác định được vị trí chính xác",
+                                        fontSize = 11.sp,
+                                        color = Color(0xFFE65100)
+                                    )
+                                }
                             }
                         }
                         TextButton(

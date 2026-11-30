@@ -2,6 +2,7 @@ package com.example.drinkapp.viewmodel
 
 import android.app.Application
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,7 @@ import com.example.drinkapp.data.CreateOrderItemRequest
 import com.example.drinkapp.data.CreateOrderRequest
 import com.example.drinkapp.data.FoodItemUpsertRequest
 import com.example.drinkapp.data.FoodOptionDto
+import com.example.drinkapp.data.LocationGeocoder
 import com.example.drinkapp.data.OrderResponse
 import com.example.drinkapp.model.*
 import kotlinx.coroutines.launch
@@ -42,8 +44,11 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     // State cho màn Checkout (Báo giá ship, Validate voucher, Đặt đơn)
     var quotedShippingFee by mutableIntStateOf(0)
-    var quotedDistanceKm by mutableIntStateOf(0)
+    var quotedDistanceKm by mutableDoubleStateOf(0.0)
     var quotedProvider by mutableStateOf("")
+    var quotedLat by mutableStateOf<Double?>(null)
+    var quotedLng by mutableStateOf<Double?>(null)
+    var isLocationInaccurate by mutableStateOf(false)
     var isQuotingShipping by mutableStateOf(false)
     var shippingQuoteError by mutableStateOf<String?>(null)
 
@@ -250,15 +255,24 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         val cleanAddress = deliveryAddress.trim()
         if (cleanAddress.isEmpty()) {
             quotedShippingFee = 0
-            quotedDistanceKm = 0
+            quotedDistanceKm = 0.0
             quotedProvider = ""
+            quotedLat = null
+            quotedLng = null
+            isLocationInaccurate = false
             shippingQuoteError = null
             return
         }
         viewModelScope.launch {
             isQuotingShipping = true
             shippingQuoteError = null
-            repository.quoteShipping(cleanAddress)
+
+            val coords = LocationGeocoder.geocodeAddress(getApplication(), cleanAddress)
+            quotedLat = coords?.first
+            quotedLng = coords?.second
+            isLocationInaccurate = (coords == null)
+
+            repository.quoteShipping(cleanAddress, lat = quotedLat, lng = quotedLng)
                 .onSuccess { quote ->
                     quotedShippingFee = quote.fee
                     quotedDistanceKm = quote.distanceKm
@@ -330,6 +344,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 customerName = customerName.trim(),
                 customerPhone = phoneNumber.trim(),
                 deliveryAddress = deliveryAddress.trim(),
+                lat = quotedLat,
+                lng = quotedLng,
                 voucherCode = voucherCode?.trim()?.takeIf { it.isNotEmpty() },
                 items = requestItems
             )

@@ -133,6 +133,7 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
                     quotedShippingFee = vm.quotedShippingFee,
                     quotedDistanceKm = vm.quotedDistanceKm,
                     quotedProvider = vm.quotedProvider,
+                    isLocationInaccurate = vm.isLocationInaccurate,
                     isQuotingShipping = vm.isQuotingShipping,
                     shippingQuoteError = vm.shippingQuoteError,
                     onQuoteShipping = { addr -> vm.quoteShipping(addr) },

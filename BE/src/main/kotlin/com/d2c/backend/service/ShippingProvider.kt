@@ -4,7 +4,7 @@ import com.d2c.backend.entity.OrderEntity
 
 data class ShippingQuote(
     val fee: Int,
-    val distanceKm: Int,
+    val distanceKm: Double,
     val provider: String,
     val quotationId: String? = null
 )

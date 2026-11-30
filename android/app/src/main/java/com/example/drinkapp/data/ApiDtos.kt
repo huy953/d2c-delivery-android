@@ -121,7 +121,7 @@ data class ShippingQuoteRequest(
 
 data class ShippingQuoteResponse(
     val fee: Int,
-    val distanceKm: Int,
+    val distanceKm: Double,
     val provider: String
 )
 

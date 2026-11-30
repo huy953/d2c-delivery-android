@@ -85,7 +85,7 @@ class LalamoveShippingProvider(
         val totalStr = data.path("priceBreakdown").path("total").asText("15000")
         val fee = totalStr.toDoubleOrNull()?.toInt() ?: 15000
         val distanceMeters = data.path("distance").path("value").asInt(1000)
-        val distanceKm = maxOf(1, (distanceMeters + 500) / 1000)
+        val distanceKm = maxOf(0.1, Math.round((distanceMeters / 1000.0) * 10.0) / 10.0)
 
         val stops = data.path("stops")
         if (stops.isArray && stops.size() >= 2) {
@@ -207,6 +207,7 @@ class LalamoveShippingProvider(
 
     /**
      * Bảng tọa độ mẫu cho các quận test ở TP.HCM khi FE chưa gửi lat/lng từ Google Maps.
+     * Nếu không có lat/lng và không khớp bảng mẫu thì báo lỗi LOCATION_NOT_FOUND rõ ràng.
      */
     private fun resolveDropoffCoordinates(
         address: String,
@@ -219,7 +220,11 @@ class LalamoveShippingProvider(
             lower.contains("quận 1") || lower.contains("q1") || lower.contains("q.1") -> 10.7756 to 106.7019
             lower.contains("quận 3") || lower.contains("q3") || lower.contains("q.3") -> 10.7844 to 106.6844
             lower.contains("quận 7") || lower.contains("q7") || lower.contains("q.7") -> 10.7340 to 106.7218
-            else -> 10.7769 to 106.7009 // Mặc định trung tâm TP.HCM
+            else -> throw AppException(
+                status = HttpStatus.BAD_REQUEST,
+                errorCode = "LOCATION_NOT_FOUND",
+                message = "Không xác định được vị trí giao hàng"
+            )
         }
     }
 
