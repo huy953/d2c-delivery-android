@@ -58,6 +58,11 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
                         menuList = vm.menuList,
                         cartItemCount = vm.cartItems.sumOf { it.quantity },
                         storeStatus = vm.storeStatus,
+                        storeStatusLabel = vm.storeStatusLabel,
+                        isLoading = vm.isMenuLoading,
+                        isRefreshing = vm.isRefreshing,
+                        errorMessage = vm.menuError,
+                        onRefresh = { vm.loadMenuAndStoreStatus(isRefresh = true) },
                         onFoodClick = { drink -> vm.openDrinkDetail(drink) },
                         onSearchClick = { vm.currentScreen = "SEARCH" },
                         selectedNavIndex = vm.selectedNavTab,
@@ -73,6 +78,8 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
                     )
                     2 -> CartScreen(
                         cartItems = vm.cartItems,
+                        canOrder = vm.canPlaceOrder,
+                        storeStatusLabel = vm.storeStatusLabel,
                         selectedNavIndex = vm.selectedNavTab,
                         onSelectNav = { vm.selectedNavTab = it },
                         onCheckoutClick = { _, _ -> vm.currentScreen = "CHECKOUT" }
@@ -118,6 +125,8 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
                 CheckoutScreen(
                     cartItems = vm.cartItems,
                     vouchers = vm.voucherList,
+                    canOrder = vm.canPlaceOrder,
+                    storeStatusLabel = vm.storeStatusLabel,
                     onBackClick = { vm.currentScreen = "MAIN_TABS" },
                     onOrderConfirmed = { name, phone, address, _, total, appliedVoucherCode ->
                         vm.placeDeliveryOrder(name, phone, address, total, appliedVoucherCode)
@@ -131,7 +140,11 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
                     menuList = vm.menuList,
                     vouchers = vm.voucherList,
                     storeStatus = vm.storeStatus,
+                    storeStatusLabel = vm.storeStatusLabel,
                     onUpdateStoreStatus = { status -> vm.updateStoreStatus(status) },
+                    onToggleAvailability = { foodId, isAvailable ->
+                        vm.toggleMenuAvailability(foodId, isAvailable)
+                    },
                     onLogout = { vm.logout() },
                     onAddNewDrink = { name, cat, price, desc ->
                         vm.addNewDrink(name, cat, price, desc)

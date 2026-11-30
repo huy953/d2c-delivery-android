@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.drinkapp.data.CoffeeRepository
+import com.example.drinkapp.data.FoodItemUpsertRequest
+import com.example.drinkapp.data.FoodOptionDto
 import com.example.drinkapp.model.*
 import kotlinx.coroutines.launch
 
@@ -16,10 +18,11 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     private val repository = CoffeeRepository(application)
 
-    // 1. Danh sách thực đơn
-    val menuList = mutableStateListOf<DrinkItem>().apply {
-        addAll(sampleMenuData)
-    }
+    // 1. Danh sách thực đơn (tải từ GET /menu)
+    val menuList = mutableStateListOf<DrinkItem>()
+    var isMenuLoading by mutableStateOf(false)
+    var isRefreshing by mutableStateOf(false)
+    var menuError by mutableStateOf<String?>(null)
 
     // 2. Giỏ hàng & Danh sách ID món yêu thích
     val cartItems = mutableStateListOf<CartItem>()
@@ -46,11 +49,14 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     var selectedNavTab by mutableIntStateOf(0)
     var selectedDrink by mutableStateOf<DrinkItem?>(null)
 
-    // 6. Quản lý trạng thái hoạt động của Quán
-    var storeStatus by mutableStateOf("Đang mở cửa") // "Đang mở cửa", "Quán bận 15 phút", "Quán bận 30 phút", "Quán bận 1 tiếng", "Đã đóng cửa"
+    // 6. Quản lý trạng thái hoạt động của Quán (mã chuẩn từ BE: OPEN, BUSY_15, BUSY_30, BUSY_60, CLOSED)
+    var storeStatus by mutableStateOf("OPEN")
+    var storeStatusLabel by mutableStateOf("Đang mở cửa")
+    val canPlaceOrder: Boolean
+        get() = storeStatus == "OPEN"
 
     init {
-        // Nếu còn token trong SharedPreferences thì tự động vào thẳng màn hình theo role
+        // Nếu còn token trong SharedPreferences thì tự động vào thẳng màn hình theo role và tải dữ liệu
         val savedToken = repository.tokenStore.getToken()
         val savedRole = repository.tokenStore.getRole()
         if (savedToken != null && savedRole != null) {
@@ -59,11 +65,51 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             userPhone = repository.tokenStore.getPhone()
             userAddress = repository.tokenStore.getAddress()
             currentScreen = if (savedRole == "BARISTA") "BARISTA" else "MAIN_TABS"
+            loadMenuAndStoreStatus()
         }
     }
 
-    fun updateStoreStatus(status: String) {
-        storeStatus = status
+    fun loadMenuAndStoreStatus(
+        category: String? = null,
+        q: String? = null,
+        isRefresh: Boolean = false
+    ) {
+        viewModelScope.launch {
+            if (isRefresh) {
+                isRefreshing = true
+            } else {
+                isMenuLoading = true
+            }
+            menuError = null
+
+            repository.getMenu(category = category, q = q)
+                .onSuccess { items ->
+                    menuList.clear()
+                    menuList.addAll(items.map { it.toModel() })
+                }
+                .onFailure { err ->
+                    menuError = err.message ?: "Không thể tải thực đơn"
+                }
+
+            repository.getStoreStatus()
+                .onSuccess { status ->
+                    storeStatus = status.status
+                    storeStatusLabel = status.label
+                }
+
+            isMenuLoading = false
+            isRefreshing = false
+        }
+    }
+
+    fun updateStoreStatus(statusCode: String) {
+        viewModelScope.launch {
+            repository.updateStoreStatus(statusCode)
+                .onSuccess { resp ->
+                    storeStatus = resp.status
+                    storeStatusLabel = resp.label
+                }
+        }
     }
 
     fun clearAuthError() {
@@ -86,6 +132,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                         selectedNavTab = 0
                         currentScreen = "MAIN_TABS"
                     }
+                    loadMenuAndStoreStatus()
                 }
                 .onFailure { err ->
                     authError = err.message ?: "Đăng nhập thất bại"
@@ -118,6 +165,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     userAddress = auth.address
                     selectedNavTab = 0
                     currentScreen = "MAIN_TABS"
+                    loadMenuAndStoreStatus()
                 }
                 .onFailure { err ->
                     authError = err.message ?: "Đăng ký thất bại"
@@ -271,29 +319,46 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // Thêm sản phẩm mới vào kho món ăn/đồ uống
+    // Thêm sản phẩm mới vào kho món ăn/đồ uống qua POST /menu
     fun addNewDrink(
         name: String,
         category: String,
         price: Int,
         description: String
     ) {
-        val newId = "${menuList.size + 10}"
-        val newDrink = DrinkItem(
-            id = newId,
-            category = if (category.isNotBlank()) category else "Cà phê",
-            name = name.trim(),
-            description = description.ifBlank { "Thức uống thơm ngon được chế biến từ nguyên liệu tươi mới." },
-            basePrice = price,
-            sizes = listOf(
-                FoodOption("s1", "Size M (Vừa)", 0),
-                FoodOption("s2", "Size L (Lớn)", 6000)
-            ),
-            toppings = listOf(
-                FoodOption("t1", "Thêm 1 Shot Espresso", 10000)
+        viewModelScope.launch {
+            val request = FoodItemUpsertRequest(
+                category = category.ifBlank { "Cà phê" },
+                name = name.trim(),
+                description = description.ifBlank { "Thức uống thơm ngon được chế biến từ nguyên liệu tươi mới." },
+                basePrice = price,
+                sizes = listOf(
+                    FoodOptionDto("s1", "Size M (Vừa)", 0),
+                    FoodOptionDto("s2", "Size L (Lớn)", 6000)
+                ),
+                toppings = listOf(
+                    FoodOptionDto("t1", "Thêm 1 Shot Espresso", 10000)
+                ),
+                isAvailable = true
             )
-        )
-        menuList.add(newDrink)
+            repository.createMenuItem(request)
+                .onSuccess { created ->
+                    menuList.add(created.toModel())
+                }
+        }
+    }
+
+    // Bật/tắt trạng thái còn hàng qua PATCH /menu/{id}/availability
+    fun toggleMenuAvailability(foodId: String, isAvailable: Boolean) {
+        viewModelScope.launch {
+            repository.updateAvailability(foodId, isAvailable)
+                .onSuccess { updated ->
+                    val idx = menuList.indexOfFirst { it.id == foodId }
+                    if (idx != -1) {
+                        menuList[idx] = updated.toModel()
+                    }
+                }
+        }
     }
 
     // Thêm mã khuyến mãi (Voucher) mới

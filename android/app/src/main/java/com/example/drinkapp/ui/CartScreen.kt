@@ -31,6 +31,8 @@ import com.example.drinkapp.model.sampleCartItems
 @Composable
 fun CartScreen(
     cartItems: MutableList<CartItem> = remember { mutableStateListOf<CartItem>().apply { addAll(sampleCartItems) } },
+    canOrder: Boolean = true,
+    storeStatusLabel: String = "Đang mở cửa",
     selectedNavIndex: Int = 2,
     onSelectNav: (Int) -> Unit = {},
     onCheckoutClick: (List<CartItem>, Int) -> Unit = { _, _ -> }
@@ -79,6 +81,20 @@ fun CartScreen(
         },
         bottomBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
+                if (cartItems.isNotEmpty() && !canOrder) {
+                    Surface(
+                        color = androidx.compose.ui.graphics.Color(0xFFFFF3E0),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "$storeStatusLabel — Quán tạm thời không nhận đơn mới.",
+                            color = androidx.compose.ui.graphics.Color(0xFFE65100),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                        )
+                    }
+                }
                 if (cartItems.isNotEmpty()) {
                     Surface(
                         color = CreamBackground,
@@ -108,6 +124,7 @@ fun CartScreen(
 
                             Button(
                                 onClick = { onCheckoutClick(cartItems.toList(), totalAmount) },
+                                enabled = canOrder,
                                 colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
                                 shape = RoundedCornerShape(24.dp),
                                 modifier = Modifier

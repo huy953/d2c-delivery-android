@@ -68,7 +68,9 @@ data class FoodItemDto(
         description = description,
         basePrice = basePrice,
         sizes = sizes.orEmpty().map { it.toModel() },
-        toppings = toppings.orEmpty().map { it.toModel() }
+        toppings = toppings.orEmpty().map { it.toModel() },
+        isAvailable = isAvailable,
+        imageUrl = imageUrl
     )
 }
 

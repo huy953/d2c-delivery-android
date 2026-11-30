@@ -14,7 +14,9 @@ data class FoodItem(
     val description: String,
     val basePrice: Int,
     val sizes: List<FoodOption> = emptyList(),
-    val toppings: List<FoodOption> = emptyList()
+    val toppings: List<FoodOption> = emptyList(),
+    val isAvailable: Boolean = true,
+    val imageUrl: String? = null
 )
 typealias DrinkItem = FoodItem
 

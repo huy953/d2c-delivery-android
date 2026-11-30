@@ -42,6 +42,8 @@ import com.example.drinkapp.model.sampleVouchers
 fun CheckoutScreen(
     cartItems: List<CartItem> = sampleCartItems,
     vouchers: List<Voucher> = sampleVouchers,
+    canOrder: Boolean = true,
+    storeStatusLabel: String = "Đang mở cửa",
     onBackClick: () -> Unit = {},
     onOrderConfirmed: (
         customerName: String,
@@ -195,6 +197,7 @@ fun CheckoutScreen(
                                 showSuccessDialog = true
                             }
                         },
+                        enabled = canOrder,
                         colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
                         shape = RoundedCornerShape(20.dp),
                         modifier = Modifier
@@ -202,7 +205,7 @@ fun CheckoutScreen(
                             .height(52.dp)
                     ) {
                         Text(
-                            text = "Đặt giao hàng",
+                            text = if (canOrder) "Đặt giao hàng" else storeStatusLabel,
                             color = Color.White,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold

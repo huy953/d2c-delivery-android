@@ -45,8 +45,10 @@ fun BaristaScreen(
     orders: MutableList<BaristaOrder> = remember { mutableStateListOf<BaristaOrder>().apply { addAll(sampleBaristaOrders) } },
     menuList: List<FoodItem> = sampleMenuData,
     vouchers: List<Voucher> = sampleVouchers,
-    storeStatus: String = "Đang mở cửa",
+    storeStatus: String = "OPEN",
+    storeStatusLabel: String = "Đang mở cửa",
     onUpdateStoreStatus: (String) -> Unit = {},
+    onToggleAvailability: (foodId: String, isAvailable: Boolean) -> Unit = { _, _ -> },
     onLogout: () -> Unit = {},
     onAddNewDrink: (name: String, category: String, price: Int, description: String) -> Unit = { _, _, _, _ -> },
     onAddNewVoucher: (code: String, description: String, discountType: DiscountType, discountValue: Int, minSubTotal: Int, maxDiscount: Int, maxUsage: Int) -> Unit = { _, _, _, _, _, _, _ -> },
@@ -82,12 +84,6 @@ fun BaristaScreen(
     var voucherMaxDiscountInput by remember { mutableStateOf("") }
     var voucherUsageInput by remember { mutableStateOf("50") }
     var voucherError by remember { mutableStateOf("") }
-
-    val stockMap = remember {
-        mutableStateMapOf<String, Boolean>().apply {
-            menuList.forEach { put(it.id, true) }
-        }
-    }
 
     val pendingCount = orders.count { it.status != OrderStatus.READY && it.status != OrderStatus.CANCELLED }
 
@@ -141,9 +137,9 @@ fun BaristaScreen(
 
                 // Cụm bên phải: Thẻ Trạng thái Quán + Nút Đăng xuất
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val (statusBg, statusTextColor) = when {
-                        storeStatus == "Đang mở cửa" -> StatusDoneBg to StatusDoneText
-                        storeStatus == "Đã đóng cửa" -> Color(0xFFFFEBEE) to Color(0xFFD32F2F)
+                    val (statusBg, statusTextColor) = when (storeStatus) {
+                        "OPEN" -> StatusDoneBg to StatusDoneText
+                        "CLOSED" -> Color(0xFFFFEBEE) to Color(0xFFD32F2F)
                         else -> StatusPendingBg to StatusPendingText
                     }
 
@@ -167,7 +163,7 @@ fun BaristaScreen(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = storeStatus,
+                                text = storeStatusLabel,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = statusTextColor
@@ -335,7 +331,7 @@ fun BaristaScreen(
                         }
 
                         items(menuList, key = { it.id }) { food ->
-                            val inStock = stockMap[food.id] ?: true
+                            val inStock = food.isAvailable
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = CardSurface,
@@ -364,7 +360,7 @@ fun BaristaScreen(
                                     }
                                     Switch(
                                         checked = inStock,
-                                        onCheckedChange = { stockMap[food.id] = it },
+                                        onCheckedChange = { onToggleAvailability(food.id, it) },
                                         colors = SwitchDefaults.colors(
                                             checkedThumbColor = Color.White,
                                             checkedTrackColor = CoffeePrimary
@@ -470,29 +466,29 @@ fun BaristaScreen(
                     Text("Chọn trạng thái hoạt động hiện tại:", fontSize = 13.sp, color = CoffeeMuted)
 
                     val statusOptions = listOf(
-                        "Đang mở cửa",
-                        "Quán bận 15 phút",
-                        "Quán bận 30 phút",
-                        "Quán bận 1 tiếng",
-                        "Đã đóng cửa"
+                        "OPEN" to "Đang mở cửa",
+                        "BUSY_15" to "Quán bận 15 phút",
+                        "BUSY_30" to "Quán bận 30 phút",
+                        "BUSY_60" to "Quán bận 1 tiếng",
+                        "CLOSED" to "Đã đóng cửa"
                     )
 
-                    statusOptions.forEach { statusOption ->
+                    statusOptions.forEach { (statusCode, statusLabel) ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { tempSelectedStatus = statusOption }
+                                .clickable { tempSelectedStatus = statusCode }
                                 .padding(vertical = 4.dp)
                         ) {
                             RadioButton(
-                                selected = (tempSelectedStatus == statusOption),
-                                onClick = { tempSelectedStatus = statusOption },
+                                selected = (tempSelectedStatus == statusCode),
+                                onClick = { tempSelectedStatus = statusCode },
                                 colors = RadioButtonDefaults.colors(selectedColor = CoffeePrimary)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(statusOption, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = CoffeeDark)
+                            Text(statusLabel, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = CoffeeDark)
                         }
                     }
                 }

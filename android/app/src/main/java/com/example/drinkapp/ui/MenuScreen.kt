@@ -34,12 +34,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +74,12 @@ val CardSurface = Color(0xFFFFFFFF)       // Nền trắng cho thẻ sản phẩ
 fun MenuScreen(
     menuList: List<FoodItem> = sampleMenuData,
     cartItemCount: Int = 0,
-    storeStatus: String = "Đang mở cửa",
+    storeStatus: String = "OPEN",
+    storeStatusLabel: String = "Đang mở cửa",
+    isLoading: Boolean = false,
+    isRefreshing: Boolean = false,
+    errorMessage: String? = null,
+    onRefresh: () -> Unit = {},
     onFoodClick: (FoodItem) -> Unit = {},
     onSearchClick: () -> Unit = {},
     selectedNavIndex: Int = 0,
@@ -113,10 +120,10 @@ fun MenuScreen(
                             color = CoffeeDark
                         )
 
-                        val (statusSubtitle, statusColor) = when {
-                            storeStatus == "Đang mở cửa" -> "Đang mở cửa • Giao hàng tự động" to CoffeePrimary
-                            storeStatus == "Đã đóng cửa" -> "Quán đã đóng cửa" to Color(0xFFD32F2F)
-                            else -> "Quán bận ($storeStatus)" to Color(0xFFE65100)
+                        val (statusSubtitle, statusColor) = when (storeStatus) {
+                            "OPEN" -> "$storeStatusLabel • Giao hàng tự động" to CoffeePrimary
+                            "CLOSED" -> storeStatusLabel to Color(0xFFD32F2F)
+                            else -> "$storeStatusLabel • Tạm ngưng nhận đơn" to Color(0xFFE65100)
                         }
 
                         Text(
@@ -152,51 +159,114 @@ fun MenuScreen(
             )
         }
     ) { innerPadding ->
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 24.dp)
+                .padding(innerPadding)
         ) {
-            // 1. Thanh Tab chọn danh mục
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    modifier = Modifier.padding(vertical = 12.dp)
-                ) {
-                    items(categories) { category ->
-                        val isSelected = selectedCategory == category
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clickable { selectedCategory = category }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp)
+            ) {
+                if (storeStatus != "OPEN") {
+                    item {
+                        val isClosed = storeStatus == "CLOSED"
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isClosed) Color(0xFFFFEBEE) else Color(0xFFFFF3E0),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = category,
-                                fontSize = 16.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) CoffeeDark else CoffeeMuted
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .width(32.dp)
-                                    .height(3.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isSelected) CoffeePrimary else Color.Transparent)
+                                text = "$storeStatusLabel — Quán tạm thời chưa nhận đơn mới.",
+                                color = if (isClosed) Color(0xFFD32F2F) else Color(0xFFE65100),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                             )
                         }
                     }
                 }
-            }
 
-            // 2. Hiển thị thẳng toàn bộ món theo danh mục đã chọn
-            items(filteredFoods, key = { it.id }) { food ->
-                FoodItemCard(
-                    food = food,
-                    onClick = { onFoodClick(food) },
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-                )
+                // 1. Thanh Tab chọn danh mục
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    ) {
+                        items(categories) { category ->
+                            val isSelected = selectedCategory == category
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable { selectedCategory = category }
+                            ) {
+                                Text(
+                                    text = category,
+                                    fontSize = 16.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) CoffeeDark else CoffeeMuted
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width(32.dp)
+                                        .height(3.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isSelected) CoffeePrimary else Color.Transparent)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (isLoading && menuList.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = CoffeePrimary)
+                        }
+                    }
+                } else if (errorMessage != null && menuList.isEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = errorMessage,
+                                color = Color(0xFFD32F2F),
+                                fontSize = 14.sp
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(
+                                onClick = onRefresh,
+                                colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("Thử lại", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                } else {
+                    // 2. Hiển thị thẳng toàn bộ món theo danh mục đã chọn
+                    items(filteredFoods, key = { it.id }) { food ->
+                        FoodItemCard(
+                            food = food,
+                            onClick = { onFoodClick(food) },
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                        )
+                    }
+                }
             }
         }
     }
