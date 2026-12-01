@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.drinkapp.R
+import com.example.drinkapp.data.OrderNotificationHelper
 import com.example.drinkapp.model.BaristaOrder
 import com.example.drinkapp.model.OrderStatus
 import com.example.drinkapp.model.ShippingStatus
@@ -40,16 +41,17 @@ fun ProfileScreen(
     fullName: String = "",
     phone: String = "",
     address: String = "",
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    onClearError: () -> Unit = {},
     cartItemCount: Int = 0,
     selectedNavIndex: Int = 3,
     onSelectNav: (Int) -> Unit = {},
     onReorder: (BaristaOrder) -> Unit = {},
     onCancelOrder: (order: BaristaOrder, reason: String) -> Unit = { _, _ -> },
+    onRateOrder: (orderId: String, stars: Int) -> Unit = { _, _ -> },
     onLogout: () -> Unit = {}
 ) {
-    // Lưu đánh giá 1-5 sao theo từng mã đơn hàng
-    val orderRatings = remember { mutableStateMapOf<String, Int>() }
-
     // State cho Popup Khách hàng tự hủy đơn
     var orderToCancelByCustomer by remember { mutableStateOf<BaristaOrder?>(null) }
     var customerCancelReasonSelected by remember { mutableStateOf("Muốn đổi địa chỉ/SĐT giao hàng") }
@@ -177,10 +179,35 @@ fun ProfileScreen(
                         color = CoffeeDark
                     )
                 }
+                if (!errorMessage.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFFFEBEE),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onClearError() }
+                    ) {
+                        Text(
+                            text = errorMessage,
+                            color = Color(0xFFD32F2F),
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+                if (isLoading && orders.isEmpty()) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = CoffeePrimary, modifier = Modifier.size(28.dp))
+                    }
+                }
             }
 
             // Danh sách đơn hàng
             items(orders, key = { it.orderId }) { order ->
+                val displayOrderId = "#${order.orderId.removePrefix("#")}"
+                val displayTime = OrderNotificationHelper.formatOrderTime(order.orderTime)
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = CardSurface,
@@ -194,7 +221,7 @@ fun ProfileScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Đơn ${order.orderId} • ${order.orderTime}",
+                                text = "Đơn $displayOrderId • $displayTime",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CoffeeDark
@@ -262,8 +289,8 @@ fun ProfileScreen(
                             }
                         }
 
-                        // Hiển thị thông tin tài xế giao hàng nếu quán đã gọi Shipper
-                        if (order.driverName != null) {
+                        // Hiển thị tiến trình giao hàng & thông tin tài xế nếu đã gọi Shipper
+                        if (order.shippingStatus != ShippingStatus.PENDING || order.driverName != null) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 10.dp),
                                 color = CreamBackground
@@ -285,32 +312,30 @@ fun ProfileScreen(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Tài xế: ${order.driverName} (Lalamove)",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = CoffeeDark
-                                    )
-                                    Text(
-                                        text = "SĐT: ${order.driverPhone} • Biển số: ${order.driverPlate}",
-                                        fontSize = 11.sp,
-                                        color = CoffeeMuted
-                                    )
-                                    if (order.shippingStatus == ShippingStatus.DELIVERED) {
+                                    if (!order.driverName.isNullOrBlank()) {
                                         Text(
-                                            text = "Đã giao thành công",
-                                            fontSize = 11.sp,
+                                            text = "Tài xế: ${order.driverName}",
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF2E7D32)
+                                            color = CoffeeDark
                                         )
-                                    } else {
                                         Text(
-                                            text = "Tài xế đang giao tới bạn...",
+                                            text = "SĐT: ${order.driverPhone ?: ""} • Biển số: ${order.driverPlate ?: ""}",
                                             fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFE65100)
+                                            color = CoffeeMuted
                                         )
                                     }
+                                    val shippingColor = when (order.shippingStatus) {
+                                        ShippingStatus.DELIVERED -> Color(0xFF2E7D32)
+                                        ShippingStatus.DELIVERING -> Color(0xFFE65100)
+                                        else -> CoffeePrimary
+                                    }
+                                    Text(
+                                        text = order.shippingStatus.label,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = shippingColor
+                                    )
                                 }
                             }
                         }
@@ -319,7 +344,7 @@ fun ProfileScreen(
                         if (order.shippingStatus == ShippingStatus.DELIVERED) {
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            val currentRating = orderRatings[order.orderId] ?: 0
+                            val currentRating = order.ratingStars ?: 0
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -341,7 +366,9 @@ fun ProfileScreen(
                                                 tint = if (star <= currentRating) Color(0xFFFFB300) else CoffeeMuted,
                                                 modifier = Modifier
                                                     .size(22.dp)
-                                                    .clickable { orderRatings[order.orderId] = star }
+                                                    .clickable(enabled = currentRating == 0) {
+                                                        onRateOrder(order.orderId, star)
+                                                    }
                                                     .padding(2.dp)
                                             )
                                         }
@@ -383,7 +410,7 @@ fun ProfileScreen(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Đơn ${targetOrder.orderId}", fontSize = 13.sp, color = CoffeeMuted)
+                    Text("Đơn #${targetOrder.orderId.removePrefix("#")}", fontSize = 13.sp, color = CoffeeMuted)
                     Text("Vui lòng chọn lý do bạn muốn hủy đơn:", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CoffeeDark)
 
                     val customerReasons = listOf(

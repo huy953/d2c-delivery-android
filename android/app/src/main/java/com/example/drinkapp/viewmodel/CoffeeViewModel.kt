@@ -16,8 +16,12 @@ import com.example.drinkapp.data.CreateOrderRequest
 import com.example.drinkapp.data.FoodItemUpsertRequest
 import com.example.drinkapp.data.FoodOptionDto
 import com.example.drinkapp.data.LocationGeocoder
+import com.example.drinkapp.data.OrderNotificationHelper
 import com.example.drinkapp.data.OrderResponse
 import com.example.drinkapp.model.*
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class CoffeeViewModel(application: Application) : AndroidViewModel(application) {
@@ -34,10 +38,14 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     val cartItems = mutableStateListOf<CartItem>()
     val favoriteDrinkIds = mutableStateListOf<String>()
 
-    // 3. Lịch sử đơn hàng đã đặt (đồng bộ với Barista)
-    val baristaOrders = mutableStateListOf<BaristaOrder>().apply {
-        addAll(sampleBaristaOrders)
-    }
+    // 3. Lịch sử đơn hàng đã đặt (tải từ GET /orders)
+    val baristaOrders = mutableStateListOf<BaristaOrder>()
+    var isOrdersLoading by mutableStateOf(false)
+    var orderActionError by mutableStateOf<String?>(null)
+    var reorderWarningMessage by mutableStateOf<String?>(null)
+
+    private val lastKnownOrderStates = mutableMapOf<String, Pair<OrderStatus, ShippingStatus>>()
+    private var orderPollingJob: Job? = null
 
     // 4. Danh sách mã khuyến mãi (Vouchers) lấy từ GET /vouchers
     val voucherList = mutableStateListOf<Voucher>()
@@ -122,6 +130,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
             loadVouchersInternal()
+            loadOrdersInternal()
 
             isMenuLoading = false
             isRefreshing = false
@@ -209,7 +218,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun logout() {
+        stopOrderPolling()
         repository.logout()
+        baristaOrders.clear()
+        lastKnownOrderStates.clear()
         userRole = ""
         userFullName = ""
         userPhone = ""
@@ -405,32 +417,152 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // Đặt lại đơn hàng cũ chỉ với 1 bấm
-    fun reorder(order: BaristaOrder) {
-        order.items.forEach { item ->
-            val matchedDrink = menuList.find { it.name == item.drinkName } ?: sampleMenuData.first()
-            val cartItem = CartItem(
-                id = "cart_${System.currentTimeMillis()}_${(100..999).random()}",
-                drink = matchedDrink,
-                selectedSize = matchedDrink.sizes.firstOrNull(),
-                selectedToppings = emptyList(),
-                note = item.note,
-                quantity = item.quantity
-            )
-            cartItems.add(cartItem)
-        }
-        selectedNavTab = 2 // Chuyển sang Tab Giỏ hàng
-        currentScreen = "MAIN_TABS"
+    private suspend fun loadOrdersInternal() {
+        repository.getOrders()
+            .onSuccess { list ->
+                val mapped = list.map { it.toBaristaOrder() }
+                // Kiểm tra thay đổi trạng thái so với lần trước để bắn Local Notification + rung
+                mapped.forEach { order ->
+                    val prev = lastKnownOrderStates[order.orderId]
+                    if (prev != null && (prev.first != order.status || prev.second != order.shippingStatus)) {
+                        val msg = when {
+                            order.shippingStatus == ShippingStatus.DELIVERING && !order.driverName.isNullOrBlank() ->
+                                "Đơn #${order.orderId}: Tài xế ${order.driverName} đang giao"
+                            prev.second != order.shippingStatus ->
+                                "Đơn #${order.orderId}: ${order.shippingStatus.label}"
+                            else ->
+                                "Đơn #${order.orderId}: ${order.status.label}"
+                        }
+                        OrderNotificationHelper.notifyOrderUpdate(getApplication(), order.orderId, msg)
+                    }
+                    lastKnownOrderStates[order.orderId] = order.status to order.shippingStatus
+                }
+                baristaOrders.clear()
+                baristaOrders.addAll(mapped)
+            }
     }
 
-    // Khách hàng tự hủy đơn khi đơn vẫn ở trạng thái Mới (NEW)
+    fun startOrderPolling() {
+        orderPollingJob?.cancel()
+        orderPollingJob = viewModelScope.launch {
+            isOrdersLoading = baristaOrders.isEmpty()
+            loadOrdersInternal()
+            isOrdersLoading = false
+
+            while (isActive) {
+                val hasActiveOrder = baristaOrders.any {
+                    it.status != OrderStatus.CANCELLED && it.shippingStatus != ShippingStatus.DELIVERED
+                }
+                if (!hasActiveOrder) break
+                delay(4_000)
+                loadOrdersInternal()
+            }
+        }
+    }
+
+    fun stopOrderPolling() {
+        orderPollingJob?.cancel()
+        orderPollingJob = null
+    }
+
+    fun clearOrderActionError() {
+        orderActionError = null
+    }
+
+    fun clearReorderWarning() {
+        reorderWarningMessage = null
+    }
+
+    // Đặt lại đơn hàng cũ qua GET /orders/{orderId}/reorder theo đúng foodId, sizeId, toppingIds
+    fun reorder(order: BaristaOrder) {
+        viewModelScope.launch {
+            orderActionError = null
+            reorderWarningMessage = null
+
+            // Đảm bảo menuList đã có dữ liệu để đối chiếu theo id
+            if (menuList.isEmpty()) {
+                repository.getMenu().onSuccess { list ->
+                    menuList.clear()
+                    menuList.addAll(list.map { it.toModel() })
+                }
+            }
+
+            repository.reorder(order.orderId)
+                .onSuccess { resp ->
+                    resp.items.orEmpty().forEach { reItem ->
+                        val matchedDrink = menuList.find { it.id == reItem.foodId } ?: return@forEach
+                        val matchedSize = reItem.sizeId?.let { sId ->
+                            matchedDrink.sizes.find { it.id == sId }
+                        } ?: matchedDrink.sizes.firstOrNull()
+                        val matchedToppings = matchedDrink.toppings.filter {
+                            it.id in reItem.toppingIds.orEmpty()
+                        }
+
+                        cartItems.add(
+                            CartItem(
+                                id = "cart_${System.currentTimeMillis()}_${(100..999).random()}",
+                                drink = matchedDrink,
+                                selectedSize = matchedSize,
+                                selectedToppings = matchedToppings,
+                                note = reItem.note.orEmpty(),
+                                quantity = reItem.quantity
+                            )
+                        )
+                    }
+
+                    val unavailable = resp.unavailable.orEmpty()
+                    if (unavailable.isNotEmpty()) {
+                        val names = unavailable.joinToString(", ") { it.drinkName }
+                        reorderWarningMessage = "Một số món hiện đã ngừng bán nên không thể thêm vào giỏ: $names"
+                    }
+
+                    if (resp.items.orEmpty().isNotEmpty()) {
+                        selectedNavTab = 2 // Chuyển sang Tab Giỏ hàng
+                        currentScreen = "MAIN_TABS"
+                    } else if (unavailable.isNotEmpty()) {
+                        orderActionError = reorderWarningMessage
+                    }
+                }
+                .onFailure { err ->
+                    orderActionError = err.message ?: "Không thể đặt lại đơn hàng"
+                }
+        }
+    }
+
+    // Khách hàng tự hủy đơn khi đơn vẫn ở trạng thái Mới (NEW) qua POST /orders/{orderId}/cancel
     fun cancelCustomerOrder(orderId: String, reason: String) {
-        val idx = baristaOrders.indexOfFirst { it.orderId == orderId }
-        if (idx != -1) {
-            baristaOrders[idx] = baristaOrders[idx].copy(
-                status = OrderStatus.CANCELLED,
-                cancelReason = "Khách hủy: $reason"
-            )
+        viewModelScope.launch {
+            orderActionError = null
+            repository.cancelOrder(orderId, reason)
+                .onSuccess { updated ->
+                    val mapped = updated.toBaristaOrder()
+                    lastKnownOrderStates[mapped.orderId] = mapped.status to mapped.shippingStatus
+                    val idx = baristaOrders.indexOfFirst { it.orderId == orderId }
+                    if (idx != -1) {
+                        baristaOrders[idx] = mapped
+                    }
+                }
+                .onFailure { err ->
+                    orderActionError = err.message ?: "Không thể hủy đơn hàng"
+                }
+        }
+    }
+
+    // Khách hàng đánh giá 1-5 sao qua POST /orders/{orderId}/rating
+    fun rateOrder(orderId: String, stars: Int, comment: String? = null) {
+        viewModelScope.launch {
+            orderActionError = null
+            repository.rateOrder(orderId, stars, comment)
+                .onSuccess { updated ->
+                    val mapped = updated.toBaristaOrder()
+                    val idx = baristaOrders.indexOfFirst { it.orderId == orderId }
+                    if (idx != -1) {
+                        baristaOrders[idx] = mapped
+                    }
+                }
+                .onFailure { err ->
+                    orderActionError = err.message ?: "Không thể gửi đánh giá"
+                }
         }
     }
 

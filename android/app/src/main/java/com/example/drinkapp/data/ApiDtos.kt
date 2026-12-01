@@ -197,7 +197,8 @@ data class OrderResponse(
         shippingStatus = shippingStatus,
         driverName = driverName,
         driverPhone = driverPhone,
-        driverPlate = driverPlate
+        driverPlate = driverPlate,
+        ratingStars = rating?.stars
     )
 }
 

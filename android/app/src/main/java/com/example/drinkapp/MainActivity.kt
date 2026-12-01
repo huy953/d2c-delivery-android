@@ -1,14 +1,26 @@
 package com.example.drinkapp
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.drinkapp.ui.BaristaScreen
 import com.example.drinkapp.ui.CartScreen
@@ -36,6 +48,36 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
+    val context = LocalContext.current
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = {}
+    )
+
+    // Xin quyền POST_NOTIFICATIONS trên Android 13+ khi vào app lần đầu
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    // Tự động polling đơn hàng mỗi 4s khi đang mở tab Đơn hàng (ProfileScreen), dừng khi rời màn hình
+    val isOrdersTabOpen = vm.currentScreen == "MAIN_TABS" && vm.selectedNavTab == 3
+    DisposableEffect(isOrdersTabOpen) {
+        if (isOrdersTabOpen) {
+            vm.startOrderPolling()
+        }
+        onDispose {
+            vm.stopOrderPolling()
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         when (vm.currentScreen) {
             "LOGIN" -> {
@@ -89,11 +131,15 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
                         fullName = vm.userFullName,
                         phone = vm.userPhone,
                         address = vm.userAddress,
+                        isLoading = vm.isOrdersLoading,
+                        errorMessage = vm.orderActionError,
+                        onClearError = { vm.clearOrderActionError() },
                         cartItemCount = vm.cartItems.sumOf { it.quantity },
                         selectedNavIndex = vm.selectedNavTab,
                         onSelectNav = { vm.selectedNavTab = it },
                         onReorder = { order -> vm.reorder(order) },
                         onCancelOrder = { order, reason -> vm.cancelCustomerOrder(order.orderId, reason) },
+                        onRateOrder = { orderId, stars -> vm.rateOrder(orderId, stars) },
                         onLogout = { vm.logout() }
                     )
                 }
@@ -177,6 +223,20 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
                     }
                 )
             }
+        }
+
+        // Thông báo nếu có món ngừng bán khi đặt lại đơn cũ (reorder)
+        if (!vm.reorderWarningMessage.isNullOrBlank()) {
+            AlertDialog(
+                onDismissRequest = { vm.clearReorderWarning() },
+                title = { Text("Lưu ý khi đặt lại đơn") },
+                text = { Text(vm.reorderWarningMessage!!) },
+                confirmButton = {
+                    Button(onClick = { vm.clearReorderWarning() }) {
+                        Text("Đã hiểu")
+                    }
+                }
+            )
         }
     }
 }

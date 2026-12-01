@@ -39,7 +39,8 @@ data class BaristaOrder(
     // Các thông tin tài xế do Webhook Lalamove/AhaMove trả về
     val driverName: String? = null,
     val driverPhone: String? = null,
-    val driverPlate: String? = null
+    val driverPlate: String? = null,
+    val ratingStars: Int? = null
 )
 
 val sampleBaristaOrders = listOf(

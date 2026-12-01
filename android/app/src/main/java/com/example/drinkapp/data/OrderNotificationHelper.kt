@@ -1,0 +1,85 @@
+package com.example.drinkapp.data
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.example.drinkapp.R
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Hiển thị Local Notification kèm rung mức HIGH khi trạng thái đơn hàng thay đổi.
+ */
+object OrderNotificationHelper {
+
+    private const val CHANNEL_ID = "d2c_order_updates"
+    private const val CHANNEL_NAME = "Cập nhật đơn hàng"
+
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    CHANNEL_NAME,
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Thông báo trạng thái pha chế và giao hàng"
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 250, 150, 250)
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
+    }
+
+    fun notifyOrderUpdate(context: Context, orderId: String, message: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+
+        ensureChannel(context)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.logo_coffee)
+            .setContentTitle("Cập nhật đơn #$orderId")
+            .setContentText(message)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVibrate(longArrayOf(0, 250, 150, 250))
+            .setAutoCancel(true)
+            .build()
+
+        manager.notify(orderId.hashCode(), notification)
+    }
+
+    /**
+     * Chuyển chuỗi ISO-8601 từ BE thành "x phút trước" hoặc "HH:mm dd/MM".
+     */
+    fun formatOrderTime(isoTime: String): String {
+        val clean = isoTime.substringBefore(".").replace("T", " ").trim()
+        return try {
+            val parser = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+            val date: Date = parser.parse(clean) ?: return isoTime
+            val diffMinutes = ((System.currentTimeMillis() - date.time) / 60_000L).coerceAtLeast(0L)
+            when {
+                diffMinutes < 1L -> "Vừa xong"
+                diffMinutes < 60L -> "$diffMinutes phút trước"
+                else -> SimpleDateFormat("HH:mm dd/MM", Locale.getDefault()).format(date)
+            }
+        } catch (_: Exception) {
+            isoTime
+        }
+    }
+}
+
