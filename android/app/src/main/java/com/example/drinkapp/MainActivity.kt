@@ -21,6 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.drinkapp.ui.BaristaScreen
 import com.example.drinkapp.ui.CartScreen
@@ -67,13 +70,29 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
         }
     }
 
-    // Tự động polling đơn hàng mỗi 4s khi đang mở tab Đơn hàng (ProfileScreen), dừng khi rời màn hình
-    val isOrdersTabOpen = vm.currentScreen == "MAIN_TABS" && vm.selectedNavTab == 3
-    DisposableEffect(isOrdersTabOpen) {
-        if (isOrdersTabOpen) {
+    // Tự động polling đơn hàng mỗi 4s khi app đang mở ở bất kỳ màn hình nào (cả USER và BARISTA),
+    // dừng khi app vào nền (ON_STOP) hoặc logout.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, vm.userRole) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    if (vm.userRole.isNotBlank()) {
+                        vm.startOrderPolling()
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    vm.stopOrderPolling()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (vm.userRole.isNotBlank()) {
             vm.startOrderPolling()
         }
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             vm.stopOrderPolling()
         }
     }
@@ -210,6 +229,8 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
                     vouchers = vm.voucherList,
                     storeStatus = vm.storeStatus,
                     storeStatusLabel = vm.storeStatusLabel,
+                    orderErrorMessage = vm.orderActionError,
+                    onClearOrderError = { vm.clearOrderActionError() },
                     onUpdateStoreStatus = { status -> vm.updateStoreStatus(status) },
                     onToggleAvailability = { foodId, isAvailable ->
                         vm.toggleMenuAvailability(foodId, isAvailable)
@@ -220,6 +241,15 @@ fun CoffeeAppNavigation(vm: CoffeeViewModel = viewModel()) {
                     },
                     onAddNewVoucher = { code, desc, type, value, minTotal, maxDisc, usage ->
                         vm.addNewVoucher(code, desc, type, value, minTotal, maxDisc, usage)
+                    },
+                    onAdvanceOrderStatus = { orderId, nextStatus ->
+                        vm.updateOrderStatusByBarista(orderId, nextStatus)
+                    },
+                    onRejectOrder = { orderId, reason ->
+                        vm.updateOrderStatusByBarista(orderId, com.example.drinkapp.model.OrderStatus.CANCELLED, reason)
+                    },
+                    onCallShipper = { orderId ->
+                        vm.callShipper(orderId)
                     }
                 )
             }

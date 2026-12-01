@@ -198,7 +198,8 @@ data class OrderResponse(
         driverName = driverName,
         driverPhone = driverPhone,
         driverPlate = driverPlate,
-        ratingStars = rating?.stars
+        ratingStars = rating?.stars,
+        externalShippingId = externalShippingId
     )
 }
 

@@ -5,7 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.RingtoneManager
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.drinkapp.R
@@ -61,6 +65,36 @@ object OrderNotificationHelper {
             .build()
 
         manager.notify(orderId.hashCode(), notification)
+    }
+
+    /**
+     * Phát âm báo (RingtoneManager) + rung + notification cho Barista khi có đơn NEW mới.
+     */
+    fun notifyNewOrderForBarista(context: Context, orderId: String, customerName: String) {
+        try {
+            val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            RingtoneManager.getRingtone(context, ringtoneUri)?.play()
+        } catch (_: Exception) {}
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                vm?.defaultVibrator?.vibrate(
+                    VibrationEffect.createWaveform(longArrayOf(0, 300, 150, 300), -1)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 300, 150, 300), -1))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator?.vibrate(longArrayOf(0, 300, 150, 300), -1)
+                }
+            }
+        } catch (_: Exception) {}
+
+        notifyOrderUpdate(context, orderId, "Có đơn mới #$orderId từ $customerName")
     }
 
     /**

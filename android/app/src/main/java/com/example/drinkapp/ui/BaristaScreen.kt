@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.drinkapp.data.OrderNotificationHelper
 import com.example.drinkapp.model.*
 
 // Màu trạng thái bổ sung cho quầy pha chế
@@ -42,18 +43,21 @@ private val StatusDoneText = Color(0xFF2E7D32)
 
 @Composable
 fun BaristaScreen(
-    orders: MutableList<BaristaOrder> = remember { mutableStateListOf<BaristaOrder>().apply { addAll(sampleBaristaOrders) } },
+    orders: List<BaristaOrder> = sampleBaristaOrders,
     menuList: List<FoodItem> = sampleMenuData,
     vouchers: List<Voucher> = sampleVouchers,
     storeStatus: String = "OPEN",
     storeStatusLabel: String = "Đang mở cửa",
+    orderErrorMessage: String? = null,
+    onClearOrderError: () -> Unit = {},
     onUpdateStoreStatus: (String) -> Unit = {},
     onToggleAvailability: (foodId: String, isAvailable: Boolean) -> Unit = { _, _ -> },
     onLogout: () -> Unit = {},
     onAddNewDrink: (name: String, category: String, price: Int, description: String) -> Unit = { _, _, _, _ -> },
     onAddNewVoucher: (code: String, description: String, discountType: DiscountType, discountValue: Int, minSubTotal: Int, maxDiscount: Int, maxUsage: Int) -> Unit = { _, _, _, _, _, _, _ -> },
-    onCallShipper: (String) -> Unit = {},
-    onMarkAsDelivered: (String) -> Unit = {}
+    onAdvanceOrderStatus: (orderId: String, nextStatus: OrderStatus) -> Unit = { _, _ -> },
+    onRejectOrder: (orderId: String, reason: String) -> Unit = { _, _ -> },
+    onCallShipper: (String) -> Unit = {}
 ) {
     var selectedMainTab by remember { mutableIntStateOf(0) } // 0: Đơn hàng, 1: Kho món, 2: Khuyến mãi
     var selectedStatusFilter by remember { mutableStateOf("Tất cả") }
@@ -272,31 +276,40 @@ fun BaristaScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        if (!orderErrorMessage.isNullOrBlank()) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFFFFEBEE),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onClearOrderError() }
+                                ) {
+                                    Text(
+                                        text = orderErrorMessage,
+                                        color = Color(0xFFD32F2F),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                    )
+                                }
+                            }
+                        }
                         items(filteredOrders, key = { it.orderId }) { order ->
                             BaristaOrderCard(
                                 order = order,
                                 onAdvanceStatus = {
-                                    val idx = orders.indexOfFirst { it.orderId == order.orderId }
-                                    if (idx != -1) {
-                                        val nextStatus = when (order.status) {
-                                            OrderStatus.NEW -> OrderStatus.PREPARING
-                                            OrderStatus.PREPARING -> OrderStatus.READY
-                                            else -> order.status
-                                        }
-                                        orders[idx] = order.copy(status = nextStatus)
+                                    val nextStatus = when (order.status) {
+                                        OrderStatus.NEW -> OrderStatus.PREPARING
+                                        OrderStatus.PREPARING -> OrderStatus.READY
+                                        else -> order.status
                                     }
+                                    onAdvanceOrderStatus(order.orderId, nextStatus)
                                 },
                                 onCancelOrder = {
                                     orderToCancel = order
                                 },
-                                onRestoreOrder = {
-                                    val idx = orders.indexOfFirst { it.orderId == order.orderId }
-                                    if (idx != -1) {
-                                        orders[idx] = order.copy(status = OrderStatus.NEW, cancelReason = null)
-                                    }
-                                },
-                                onCallShipper = { onCallShipper(order.orderId) },
-                                onMarkAsDelivered = { onMarkAsDelivered(order.orderId) }
+                                onCallShipper = { onCallShipper(order.orderId) }
                             )
                         }
                     }
@@ -555,13 +568,7 @@ fun BaristaScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val idx = orders.indexOfFirst { it.orderId == targetOrder.orderId }
-                        if (idx != -1) {
-                            orders[idx] = targetOrder.copy(
-                                status = OrderStatus.CANCELLED,
-                                cancelReason = cancelReasonSelected
-                            )
-                        }
+                        onRejectOrder(targetOrder.orderId, cancelReasonSelected)
                         orderToCancel = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
@@ -863,10 +870,11 @@ fun BaristaOrderCard(
     order: BaristaOrder,
     onAdvanceStatus: () -> Unit,
     onCancelOrder: () -> Unit,
-    onRestoreOrder: () -> Unit = {},
-    onCallShipper: () -> Unit = {},
-    onMarkAsDelivered: () -> Unit = {}
+    onCallShipper: () -> Unit = {}
 ) {
+    val displayOrderId = "#${order.orderId.removePrefix("#")}"
+    val displayTime = OrderNotificationHelper.formatOrderTime(order.orderTime)
+
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = CardSurface,
@@ -879,15 +887,15 @@ fun BaristaOrderCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${order.orderId} • ${order.customerName}",
+                        text = "$displayOrderId • ${order.customerName}",
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
                         color = CoffeeDark
                     )
                     Text(
-                        text = "${order.orderTime} • ${formatVnd(order.totalPrice)}",
+                        text = "$displayTime • ${formatVnd(order.totalPrice)}",
                         fontSize = 13.sp,
                         color = CoffeeMuted
                     )
@@ -1062,91 +1070,83 @@ fun BaristaOrderCard(
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Tài xế: ${order.driverName} (${order.driverPhone})",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = CoffeeDark
-                                        )
-                                        Text(
-                                            text = "Biển số: ${order.driverPlate}",
+                                            text = order.shippingStatus.label,
                                             fontSize = 12.sp,
-                                            color = CoffeeMuted
+                                            fontWeight = FontWeight.Bold,
+                                            color = StatusPendingText
                                         )
+                                        if (!order.externalShippingId.isNullOrBlank()) {
+                                            Text(
+                                                text = "Mã vận đơn: ${order.externalShippingId}",
+                                                fontSize = 11.sp,
+                                                color = CoffeeMuted
+                                            )
+                                        }
+                                        if (!order.driverName.isNullOrBlank()) {
+                                            Text(
+                                                text = "Tài xế: ${order.driverName} (${order.driverPhone ?: ""})",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = CoffeeDark
+                                            )
+                                            Text(
+                                                text = "Biển số: ${order.driverPlate ?: ""}",
+                                                fontSize = 12.sp,
+                                                color = CoffeeMuted
+                                            )
+                                        }
                                     }
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Button(
-                                    onClick = onMarkAsDelivered,
-                                    colors = ButtonDefaults.buttonColors(containerColor = StatusDoneText),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(44.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Giả lập: Đã giao thành công",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
-                                    )
                                 }
                             }
                         }
                         ShippingStatus.DELIVERED -> {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(StatusDoneBg)
+                                    .padding(10.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = StatusDoneText,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Đơn đã giao tới khách thành công",
-                                    color = StatusDoneText,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = StatusDoneText,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = order.shippingStatus.label,
+                                        color = StatusDoneText,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                                if (!order.externalShippingId.isNullOrBlank()) {
+                                    Text(
+                                        text = "Mã vận đơn: ${order.externalShippingId}",
+                                        fontSize = 11.sp,
+                                        color = CoffeeMuted
+                                    )
+                                }
+                                if (!order.driverName.isNullOrBlank()) {
+                                    Text(
+                                        text = "Tài xế: ${order.driverName} (${order.driverPhone ?: ""}) • ${order.driverPlate ?: ""}",
+                                        fontSize = 12.sp,
+                                        color = CoffeeDark
+                                    )
+                                }
                             }
                         }
                     }
                 }
                 OrderStatus.CANCELLED -> {
-                    Button(
-                        onClick = onRestoreOrder,
-                        colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Khôi phục đơn (Đưa về trạng thái Mới)",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
+                    Text(
+                        text = "Đơn đã kết thúc (Đã hủy)",
+                        fontSize = 12.sp,
+                        color = CoffeeMuted,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
         }

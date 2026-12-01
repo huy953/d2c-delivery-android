@@ -45,6 +45,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     var reorderWarningMessage by mutableStateOf<String?>(null)
 
     private val lastKnownOrderStates = mutableMapOf<String, Pair<OrderStatus, ShippingStatus>>()
+    private var hasLoadedOrdersOnce = false
     private var orderPollingJob: Job? = null
 
     // 4. Danh sách mã khuyến mãi (Vouchers) lấy từ GET /vouchers
@@ -176,6 +177,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                         currentScreen = "MAIN_TABS"
                     }
                     loadMenuAndStoreStatus()
+                    startOrderPolling()
                 }
                 .onFailure { err ->
                     authError = err.message ?: "Đăng nhập thất bại"
@@ -209,6 +211,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     selectedNavTab = 0
                     currentScreen = "MAIN_TABS"
                     loadMenuAndStoreStatus()
+                    startOrderPolling()
                 }
                 .onFailure { err ->
                     authError = err.message ?: "Đăng ký thất bại"
@@ -222,6 +225,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         repository.logout()
         baristaOrders.clear()
         lastKnownOrderStates.clear()
+        hasLoadedOrdersOnce = false
         userRole = ""
         userFullName = ""
         userPhone = ""
@@ -369,6 +373,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     clearVoucherValidation()
                     lastPlacedOrder = orderResp
                     loadVouchersInternal()
+                    startOrderPolling()
                 }
                 .onFailure { err ->
                     val apiErr = err as? ApiException
@@ -389,31 +394,34 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         currentScreen = "MAIN_TABS"
     }
     
-    // Giả lập API gọi Shipper sang Backend / Lalamove
-    fun callShipper(orderId: String) {
-        val idx = baristaOrders.indexOfFirst { it.orderId == orderId }
-        if (idx != -1) {
-            val currentOrder = baristaOrders[idx]
-            baristaOrders[idx] = currentOrder.copy(
-                shippingStatus = ShippingStatus.SEARCHING
+    // (Barista) Tạo mã khuyến mãi mới qua POST /vouchers rồi tải lại danh sách từ GET /vouchers
+    fun addNewVoucher(
+        code: String,
+        description: String,
+        discountType: DiscountType,
+        discountValue: Int,
+        minSubTotal: Int,
+        maxDiscount: Int,
+        maxUsage: Int
+    ) {
+        viewModelScope.launch {
+            orderActionError = null
+            repository.createVoucher(
+                code = code.trim().uppercase(),
+                description = description.ifBlank { "Mã giảm giá do quán phát hành" },
+                discountType = discountType,
+                discountValue = discountValue,
+                minSubTotal = minSubTotal,
+                maxDiscount = maxDiscount,
+                maxUsage = maxUsage,
+                expiryDate = "31/12/2026"
             )
-            
-            // Giả lập webhook API trả kết quả tìm thấy tài xế sau một khoảng thời gian (ở đây ta cập nhật luôn)
-            baristaOrders[idx] = baristaOrders[idx].copy(
-                shippingStatus = ShippingStatus.DELIVERING,
-                driverName = "Tài xế AhaMove",
-                driverPhone = "0900.xxx.xxx",
-                driverPlate = "59-X3 888.88"
-            )
-        }
-    }
-    
-    fun markOrderAsDelivered(orderId: String) {
-        val idx = baristaOrders.indexOfFirst { it.orderId == orderId }
-        if (idx != -1) {
-            baristaOrders[idx] = baristaOrders[idx].copy(
-                shippingStatus = ShippingStatus.DELIVERED
-            )
+                .onSuccess {
+                    loadVouchersInternal()
+                }
+                .onFailure { err ->
+                    orderActionError = err.message ?: "Không thể tạo voucher mới"
+                }
         }
     }
 
@@ -421,28 +429,42 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         repository.getOrders()
             .onSuccess { list ->
                 val mapped = list.map { it.toBaristaOrder() }
-                // Kiểm tra thay đổi trạng thái so với lần trước để bắn Local Notification + rung
-                mapped.forEach { order ->
-                    val prev = lastKnownOrderStates[order.orderId]
-                    if (prev != null && (prev.first != order.status || prev.second != order.shippingStatus)) {
-                        val msg = when {
-                            order.shippingStatus == ShippingStatus.DELIVERING && !order.driverName.isNullOrBlank() ->
-                                "Đơn #${order.orderId}: Tài xế ${order.driverName} đang giao"
-                            prev.second != order.shippingStatus ->
-                                "Đơn #${order.orderId}: ${order.shippingStatus.label}"
-                            else ->
-                                "Đơn #${order.orderId}: ${order.status.label}"
+                if (hasLoadedOrdersOnce) {
+                    mapped.forEach { order ->
+                        val prev = lastKnownOrderStates[order.orderId]
+                        if (userRole == "BARISTA" && prev == null && order.status == OrderStatus.NEW) {
+                            // Barista: phát âm báo + rung khi có đơn NEW mới xuất hiện
+                            OrderNotificationHelper.notifyNewOrderForBarista(
+                                getApplication(),
+                                order.orderId,
+                                order.customerName
+                            )
+                        } else if (prev != null && (prev.first != order.status || prev.second != order.shippingStatus)) {
+                            // Khách hàng (hoặc Barista): thông báo rung khi trạng thái đơn thay đổi
+                            val msg = when {
+                                order.shippingStatus == ShippingStatus.DELIVERING && !order.driverName.isNullOrBlank() ->
+                                    "Đơn #${order.orderId}: Tài xế ${order.driverName} đang giao"
+                                prev.second != order.shippingStatus ->
+                                    "Đơn #${order.orderId}: ${order.shippingStatus.label}"
+                                else ->
+                                    "Đơn #${order.orderId}: ${order.status.label}"
+                            }
+                            OrderNotificationHelper.notifyOrderUpdate(getApplication(), order.orderId, msg)
                         }
-                        OrderNotificationHelper.notifyOrderUpdate(getApplication(), order.orderId, msg)
                     }
+                }
+                lastKnownOrderStates.clear()
+                mapped.forEach { order ->
                     lastKnownOrderStates[order.orderId] = order.status to order.shippingStatus
                 }
+                hasLoadedOrdersOnce = true
                 baristaOrders.clear()
                 baristaOrders.addAll(mapped)
             }
     }
 
     fun startOrderPolling() {
+        if (userRole.isBlank()) return
         orderPollingJob?.cancel()
         orderPollingJob = viewModelScope.launch {
             isOrdersLoading = baristaOrders.isEmpty()
@@ -450,10 +472,15 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             isOrdersLoading = false
 
             while (isActive) {
-                val hasActiveOrder = baristaOrders.any {
-                    it.status != OrderStatus.CANCELLED && it.shippingStatus != ShippingStatus.DELIVERED
+                // Barista luôn poll mỗi 4s để nhận đơn mới; Khách poll khi còn đơn chưa kết thúc
+                val shouldKeepPolling = if (userRole == "BARISTA") {
+                    true
+                } else {
+                    baristaOrders.any {
+                        it.status != OrderStatus.CANCELLED && it.shippingStatus != ShippingStatus.DELIVERED
+                    }
                 }
-                if (!hasActiveOrder) break
+                if (!shouldKeepPolling) break
                 delay(4_000)
                 loadOrdersInternal()
             }
@@ -463,6 +490,48 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun stopOrderPolling() {
         orderPollingJob?.cancel()
         orderPollingJob = null
+    }
+
+    // (Barista) Nhận đơn / pha xong / từ chối đơn qua PATCH /orders/{orderId}/status
+    fun updateOrderStatusByBarista(
+        orderId: String,
+        nextStatus: OrderStatus,
+        cancelReason: String? = null
+    ) {
+        viewModelScope.launch {
+            orderActionError = null
+            repository.updateOrderStatus(orderId, nextStatus, cancelReason)
+                .onSuccess { updated ->
+                    val mapped = updated.toBaristaOrder()
+                    lastKnownOrderStates[mapped.orderId] = mapped.status to mapped.shippingStatus
+                    val idx = baristaOrders.indexOfFirst { it.orderId == orderId }
+                    if (idx != -1) {
+                        baristaOrders[idx] = mapped
+                    }
+                }
+                .onFailure { err ->
+                    orderActionError = err.message ?: "Không thể cập nhật trạng thái đơn"
+                }
+        }
+    }
+
+    // (Barista) Gọi Shipper qua POST /orders/{orderId}/call-shipper
+    fun callShipper(orderId: String) {
+        viewModelScope.launch {
+            orderActionError = null
+            repository.callShipper(orderId)
+                .onSuccess { updated ->
+                    val mapped = updated.toBaristaOrder()
+                    lastKnownOrderStates[mapped.orderId] = mapped.status to mapped.shippingStatus
+                    val idx = baristaOrders.indexOfFirst { it.orderId == orderId }
+                    if (idx != -1) {
+                        baristaOrders[idx] = mapped
+                    }
+                }
+                .onFailure { err ->
+                    orderActionError = err.message ?: "Không thể gọi Shipper"
+                }
+        }
     }
 
     fun clearOrderActionError() {
@@ -606,28 +675,5 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
         }
-    }
-
-    // Thêm mã khuyến mãi (Voucher) mới
-    fun addNewVoucher(
-        code: String,
-        description: String,
-        discountType: DiscountType,
-        discountValue: Int,
-        minSubTotal: Int,
-        maxDiscount: Int,
-        maxUsage: Int
-    ) {
-        val newVoucher = Voucher(
-            code = code.trim().uppercase(),
-            description = description.ifBlank { "Mã giảm giá do quán phát hành" },
-            discountType = discountType,
-            discountValue = discountValue,
-            minSubTotal = minSubTotal,
-            maxDiscount = maxDiscount,
-            remainingUsage = maxUsage,
-            expiryDate = "31/12/2026"
-        )
-        voucherList.add(0, newVoucher)
     }
 }

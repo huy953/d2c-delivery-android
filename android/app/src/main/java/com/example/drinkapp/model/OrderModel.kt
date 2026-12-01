@@ -40,7 +40,8 @@ data class BaristaOrder(
     val driverName: String? = null,
     val driverPhone: String? = null,
     val driverPlate: String? = null,
-    val ratingStars: Int? = null
+    val ratingStars: Int? = null,
+    val externalShippingId: String? = null
 )
 
 val sampleBaristaOrders = listOf(
