@@ -29,7 +29,7 @@ class MockShippingProviderTest {
     @Test
     fun `khong co toa do thi giu cach tinh cu theo hash dia chi`() {
         val quote = provider.quote(
-            pickupAddress = "123 Nguyễn Huệ, Q1",
+            pickupAddress = "Crescent Mall, 101 Tôn Dật Tiên, Tân Phú, Quận 7, TP.HCM",
             dropoffAddress = "789 Nguyễn Đình Chiểu, Q3",
             dropoffLat = null,
             dropoffLng = null

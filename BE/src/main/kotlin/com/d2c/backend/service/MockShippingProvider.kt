@@ -11,8 +11,8 @@ import kotlin.math.*
 @Profile("mock")
 class MockShippingProvider(
     private val mockShippingSimulator: MockShippingSimulator,
-    @Value("\${store.lat:10.7731}") private val storeLat: Double = 10.7731,
-    @Value("\${store.lng:106.7030}") private val storeLng: Double = 106.7030
+    @Value("\${store.lat:10.7289}") private val storeLat: Double = 10.7289,
+    @Value("\${store.lng:106.7190}") private val storeLng: Double = 106.7190
 ) : ShippingProvider {
 
     override fun quote(
