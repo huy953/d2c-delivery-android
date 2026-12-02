@@ -46,14 +46,22 @@ Final/
 
 ---
 
-## 🚀 Hướng dẫn chạy nhanh toàn hệ thống
+## 🚀 Hướng dẫn cài đặt & chạy nhanh toàn hệ thống
 
-### Bước 1: Khởi động Backend (`BE/`)
-1. Nhấp đúp **[BE/run-be-demo.bat](BE/run-be-demo.bat)** *(tự tạo `.venv`, cài thư viện và nạp dữ liệu mẫu vào SQLite)*.
-2. Chọn chế độ chạy:
-   * **`1`** *(Enter — khuyên dùng khi demo nhanh)*: Chạy thường không cần `ngrok` *(tự giả lập tài xế sau 3 giây, giao xong sau 10 giây; vẫn đẩy đơn lên Lalamove Sandbox nếu có key)*.
-   * **`2`**: Tự động mở `ngrok http 8000` và in sẵn **Webhook URL** (`https://.../webhooks/shipper`) để dán vào Lalamove Partner Portal (**API KEYS → Webhooks**).
-3. Kiểm tra Swagger UI tại: `http://localhost:8000/docs`.
+### Yêu cầu môi trường
+* **Python 3.10+** (cho Backend `BE/`)
+* **Android Studio** (cho Frontend `android/`)
+* **Tùy chọn — `ngrok`** (chỉ cần khi muốn test nhận Webhook thật từ Lalamove về máy local)
+
+### Bước 1: Cấu hình Lalamove Sandbox (tùy chọn) & Khởi động Backend (`BE/`)
+1. *(Tùy chọn)* Nếu muốn test gọi **Lalamove Sandbox thật** (thay vì chạy Mock mặc định):
+   * Lấy `API Key` (`pk_test_...`) & `API Secret` (`sk_test_...`) tại `https://partnerportal.lalamove.com/` (chế độ **SANDBOX** → **API KEYS**).
+   * Copy [BE/.env.example](BE/.env.example) thành `BE/.env` và điền `SHIPPING_MODE=lalamove`, `LALAMOVE_API_KEY`, `LALAMOVE_API_SECRET` *(xem chi tiết tại [BE/README.md](BE/README.md))*.
+2. Nhấp đúp **[BE/run-be-demo.bat](BE/run-be-demo.bat)** *(tự tạo `.venv`, cài thư viện và nạp dữ liệu mẫu vào SQLite)*.
+3. Chọn chế độ chạy:
+   * **`1`** *(Enter — khuyên dùng khi demo nhanh)*: Chạy thường không cần `ngrok` *(tự giả lập tài xế sau 3 giây, giao xong sau 10 giây; vẫn đẩy đơn lên Lalamove Sandbox nếu đã cấu hình `.env`)*.
+   * **`2`**: Tự động mở `ngrok http 8000` và in sẵn **Webhook URL** (`https://.../webhooks/shipper`) để dán vào **Lalamove Partner Portal (SANDBOX) → API KEYS → Webhooks** trước khi bấm Save.
+4. Kiểm tra Swagger UI tại: `http://localhost:8000/docs`.
 
 ### Bước 2: Chạy Frontend (`android/`)
 1. Mở **Android Studio** → **File → Open** → chọn đúng thư mục **`Final/android`** *(không mở thư mục `Final/` bên ngoài)*.
