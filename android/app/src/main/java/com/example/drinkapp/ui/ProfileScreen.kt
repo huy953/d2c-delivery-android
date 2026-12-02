@@ -43,10 +43,12 @@ fun ProfileScreen(
     onSelectNav: (Int) -> Unit = {},
     onReorder: (BaristaOrder) -> Unit = {},
     onCancelOrder: (order: BaristaOrder, reason: String) -> Unit = { _, _ -> },
+    onRateOrder: (orderId: String, stars: Int, comment: String) -> Unit = { _, _, _ -> },
     onLogout: () -> Unit = {}
 ) {
-    // Lưu đánh giá 1-5 sao theo từng mã đơn hàng
+    // Lưu đánh giá 1-5 sao & nhận xét tạm theo từng mã đơn hàng trước khi gửi
     val orderRatings = remember { mutableStateMapOf<String, Int>() }
+    val orderComments = remember { mutableStateMapOf<String, String>() }
 
     // State cho Popup Khách hàng tự hủy đơn
     var orderToCancelByCustomer by remember { mutableStateOf<BaristaOrder?>(null) }
@@ -314,14 +316,14 @@ fun ProfileScreen(
                                     )
                                     if (order.shippingStatus == ShippingStatus.DELIVERED) {
                                         Text(
-                                            text = "Đã giao thành công",
+                                            text = order.shippingStatus.label,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFF2E7D32)
                                         )
                                     } else {
                                         Text(
-                                            text = "Tài xế đang giao tới bạn...",
+                                            text = order.shippingStatus.label,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFFE65100)
@@ -331,11 +333,13 @@ fun ProfileScreen(
                             }
                         }
 
-                        // Màn hình đơn giao thành công (DELIVERED): Hiện Đánh giá 1-5 sao & Nút Đặt lại đơn cũ
+                        // Màn hình đơn giao thành công (DELIVERED): Hiện Đánh giá 1-5 sao + Nhận xét & Nút Đặt lại đơn cũ
                         if (order.shippingStatus == ShippingStatus.DELIVERED) {
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            val currentRating = orderRatings[order.orderId] ?: 0
+                            val submittedStars = order.ratingStars
+                            val currentRating = submittedStars ?: (orderRatings[order.orderId] ?: 0)
+                            val currentComment = orderComments[order.orderId] ?: ""
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -344,7 +348,7 @@ fun ProfileScreen(
                             ) {
                                 Column {
                                     Text(
-                                        text = if (currentRating > 0) "Đã đánh giá $currentRating sao" else "Đánh giá dịch vụ:",
+                                        text = if (submittedStars != null) "Đã đánh giá $submittedStars sao" else "Đánh giá dịch vụ:",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = CoffeeDark
@@ -357,7 +361,9 @@ fun ProfileScreen(
                                                 tint = if (star <= currentRating) Color(0xFFFFB300) else CoffeeMuted,
                                                 modifier = Modifier
                                                     .size(22.dp)
-                                                    .clickable { orderRatings[order.orderId] = star }
+                                                    .clickable(enabled = submittedStars == null) {
+                                                        orderRatings[order.orderId] = star
+                                                    }
                                                     .padding(2.dp)
                                             )
                                         }
@@ -378,6 +384,42 @@ fun ProfileScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text("Đặt lại đơn này", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            if (submittedStars != null) {
+                                if (!order.ratingComment.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = "Nhận xét: \"${order.ratingComment}\"",
+                                        fontSize = 12.sp,
+                                        color = CoffeeMuted
+                                    )
+                                }
+                            } else if (currentRating > 0) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = currentComment,
+                                        onValueChange = { orderComments[order.orderId] = it },
+                                        placeholder = { Text("Nhận xét thêm (tùy chọn)...", fontSize = 12.sp) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Button(
+                                        onClick = {
+                                            onRateOrder(order.orderId, currentRating, currentComment)
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Text("Gửi", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
                         }

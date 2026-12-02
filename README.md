@@ -9,10 +9,10 @@
 
 ```mermaid
 flowchart LR
-    U["📱 User App\n(Jetpack Compose)"] <-- "REST API (JSON)\nPolling / WebSocket" --> BE["⚙️ Python Backend\n(FastAPI)"]
-    B["☕ Barista App\n(Jetpack Compose)"] <-- "REST API (JSON)\nPolling / WebSocket" --> BE
+    U["📱 User App\n(Jetpack Compose)"] <-- "REST API (JSON)\nPolling" --> BE["⚙️ Python Backend (BE_demo)\n(FastAPI)"]
+    B["☕ Barista App\n(Jetpack Compose)"] <-- "REST API (JSON)\nPolling" --> BE
     BE <--> DB[("🗄️ SQLite\n(WAL Mode)")]
-    BE <-- "Tạo đơn & Webhook\n(Sandbox / Mock)" --> SH["🛵 AhaMove / Lalamove\n(3rd-Party Shipper API)"]
+    BE <-- "Quotation, Order & Webhook\n(Lalamove v3 Sandbox / Mock)" --> SH["🛵 Lalamove v3 API\n(Sandbox + ngrok)"]
 ```
 
 ---
@@ -21,12 +21,16 @@ flowchart LR
 
 ```text
 Final/
-├── android/            # 📱 Frontend — Ứng dụng Android (Kotlin, Jetpack Compose, MVVM)
-│   └── README.md       #    Hướng dẫn chi tiết Frontend & tích hợp API
-├── BE/                 # ⚙️ Backend — Python REST API + SQLite + Shipper Integration
-│   └── README.md       #    Đặc tả hệ thống, DB, API Endpoints & tích hợp AhaMove/Lalamove
-├── .gitignore          # 🙈 Quy tắc bỏ qua file tạm (Python, SQLite, OS)
-└── README.md           # 📄 Tài liệu tổng quan dự án (file hiện tại)
+├── android/            # 📱 Frontend — Ứng dụng Android (Kotlin, Jetpack Compose, MVVM + Retrofit)
+│   └── README.md       #    Hướng dẫn chi tiết Frontend
+├── BE_demo/            # ⚙️ Backend chính đang chạy — Python FastAPI + SQLite + Lalamove Sandbox
+│   ├── run-be-demo.bat #    Script chạy 1 chạm (chọn 1: không ngrok | 2: có ngrok Webhook)
+│   └── README.md       #    Hướng dẫn cài đặt, API & cấu hình Lalamove/ngrok
+├── BE/                 # 📦 Backend tham khảo (Kotlin + Spring Boot 3 + H2)
+│   ├── API_CONTRACT.md #    Hợp đồng API chuẩn giữa FE và BE
+│   └── README.md
+├── .gitignore          # 🙈 Bỏ qua file tạm (Python, SQLite, .env, IDE)
+└── README.md           # 📄 Tài liệu tổng quan dự án (file này)
 ```
 
 ---
@@ -35,33 +39,32 @@ Final/
 
 | Thành phần | Công nghệ | Ghi chú | Tài liệu |
 | :--- | :--- | :--- | :--- |
-| **Frontend (Mobile)** | Kotlin, Jetpack Compose (Material 3), MVVM | Đã hoàn thiện UI/UX với Mock Data | [android/README.md](android/README.md) |
-| **Backend (API)** | Python 3.10+, FastAPI, REST API | Tự động sinh Swagger UI tại `/docs` | [BE/README.md](BE/README.md) |
-| **Database** | SQLite (SQLAlchemy / SQLModel) | Nhẹ, dễ đóng gói & demo | [BE/README.md](BE/README.md) |
-| **Giao hàng (3rd-Party)** | AhaMove / Lalamove API (hoặc Mock) | Nhận Webhook cập nhật tài xế | [BE/README.md](BE/README.md) |
+| **Frontend (Mobile)** | Kotlin, Jetpack Compose (Material 3), MVVM, Retrofit | Đã nối API đầy đủ với Backend | [android/README.md](android/README.md) |
+| **Backend (`BE_demo/`)** | Python 3.12, FastAPI, SQLAlchemy, PyJWT | Swagger UI tại `http://localhost:8000/docs` | [BE_demo/README.md](BE_demo/README.md) |
+| **Database** | SQLite (`be_demo.db`, WAL mode) | Tự tạo bảng & nạp dữ liệu mẫu khi khởi động | [BE_demo/README.md](BE_demo/README.md) |
+| **Giao hàng (3rd-Party)** | Lalamove v3 Sandbox API (`HMAC-SHA256`) | Hỗ trợ cả Mock nội bộ & Webhook thật qua `ngrok` | [BE_demo/README.md](BE_demo/README.md) |
 
 ---
 
 ## 🚀 Hướng dẫn chạy nhanh toàn hệ thống
 
-### Bước 1: Khởi động Backend (`BE/`)
-Xem hướng dẫn chi tiết trong [BE/README.md](BE/README.md).
-```bash
-cd BE
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload
-```
-* Kiểm tra API Docs tại: `http://localhost:8000/docs`
+### Bước 1: Khởi động Backend (`BE_demo/`)
+1. Nhấp đúp **[BE_demo/run-be-demo.bat](BE_demo/run-be-demo.bat)**.
+2. Chọn chế độ:
+   * **`1`** (Enter): Chạy thường không cần `ngrok` *(tự giả lập tài xế sau 3 giây, vẫn đẩy đơn lên Lalamove Sandbox nếu có key)*.
+   * **`2`**: Tự động mở `ngrok http 8000` và in sẵn **Webhook URL** (`https://.../webhooks/shipper`) để dán vào Lalamove Partner Portal.
+3. Kiểm tra Swagger UI tại: `http://localhost:8000/docs`.
 
 ### Bước 2: Chạy Frontend (`android/`)
-Xem hướng dẫn chi tiết trong [android/README.md](android/README.md).
-1. Mở **Android Studio** -> **Open** -> chọn đúng thư mục **`Final/android`** *(không mở thư mục `Final/` bên ngoài)*.
-2. Cấu hình `BASE_URL` trỏ về Backend:
-   * **Android Emulator:** `http://10.0.2.2:8000/`
-   * **Điện thoại thật (cùng Wi-Fi):** `http://<IP-LAN-máy-chạy-BE>:8000/`
-3. Nhấn **Run** để chạy ứng dụng.
+1. Mở **Android Studio** → **File → Open** → chọn đúng thư mục **`Final/android`** *(không mở thư mục `Final/` bên ngoài)*.
+2. Đợi Gradle Sync xong (`BASE_URL` mặc định đã trỏ sẵn `http://10.0.2.2:8000/` cho Android Emulator).
+3. Chọn Emulator → bấm **Run (▶)**.
 
 ---
 
-## 🔗 Nguyên tắc kết nối FE ↔ BE
-* Hai thư mục `android/` và `BE/` **độc lập về mã nguồn**, giao tiếp hoàn toàn qua **HTTP/REST API (JSON)** (và Polling/WebSocket cho cập nhật trạng thái đơn).
-* Chỉ cần thống nhất **JSON Contract** và **`BASE_URL`** là hai bên ghép nối trơn tru.
+## 🔑 Tài khoản Demo có sẵn
+
+| Vai trò | Username | Password | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| **Khách hàng (User)** | `khach` | `123456` | Hoặc đăng ký tài khoản mới ngay trên app |
+| **Quầy Pha Chế (Barista)** | `barista` | `123456` | Quản lý trạng thái/lịch quán, menu, voucher, duyệt đơn, hoàn tiền & gọi Shipper |

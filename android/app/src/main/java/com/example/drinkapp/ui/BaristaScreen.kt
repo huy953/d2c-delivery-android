@@ -60,7 +60,8 @@ fun BaristaScreen(
     onAddNewDrink: (name: String, category: String, price: Int, description: String) -> Unit = { _, _, _, _ -> },
     onAddNewVoucher: (code: String, description: String, discountType: DiscountType, discountValue: Int, minSubTotal: Int, maxDiscount: Int, maxUsage: Int) -> Unit = { _, _, _, _, _, _, _ -> },
     onCallShipper: (String) -> Unit = {},
-    onMarkAsDelivered: (String) -> Unit = {}
+    onMarkAsDelivered: (String) -> Unit = {},
+    onUpdateOrderStatus: (String, OrderStatus) -> Unit = { _, _ -> }
 ) {
     var selectedMainTab by remember { mutableIntStateOf(0) } // 0: Đơn hàng, 1: Kho món, 2: Khuyến mãi
     var selectedStatusFilter by remember { mutableStateOf("Tất cả") }
@@ -292,24 +293,18 @@ fun BaristaScreen(
                             BaristaOrderCard(
                                 order = order,
                                 onAdvanceStatus = {
-                                    val idx = orders.indexOfFirst { it.orderId == order.orderId }
-                                    if (idx != -1) {
-                                        val nextStatus = when (order.status) {
-                                            OrderStatus.NEW -> OrderStatus.PREPARING
-                                            OrderStatus.PREPARING -> OrderStatus.READY
-                                            else -> order.status
-                                        }
-                                        orders[idx] = order.copy(status = nextStatus)
+                                    val nextStatus = when (order.status) {
+                                        OrderStatus.NEW -> OrderStatus.PREPARING
+                                        OrderStatus.PREPARING -> OrderStatus.READY
+                                        else -> order.status
                                     }
+                                    onUpdateOrderStatus(order.orderId, nextStatus)
                                 },
                                 onCancelOrder = {
                                     orderToCancel = order
                                 },
                                 onRestoreOrder = {
-                                    val idx = orders.indexOfFirst { it.orderId == order.orderId }
-                                    if (idx != -1) {
-                                        orders[idx] = order.copy(status = OrderStatus.NEW, cancelReason = null)
-                                    }
+                                    onUpdateOrderStatus(order.orderId, OrderStatus.NEW)
                                 },
                                 onCallShipper = { onCallShipper(order.orderId) },
                                 onMarkAsDelivered = { onMarkAsDelivered(order.orderId) },
@@ -1080,7 +1075,7 @@ fun BaristaOrderCard(
                 }
                 OrderStatus.READY -> {
                     // Luồng Gọi Shipper Lalamove/AhaMove
-                    when (order.shippingStatus) {
+                    when (order. shippingStatus) {
                         ShippingStatus.PENDING -> {
                             Button(
                                 onClick = onCallShipper,
@@ -1121,6 +1116,8 @@ fun BaristaOrderCard(
                                 )
                             }
                         }
+                        ShippingStatus.ARRIVED_AT_STORE,
+                        ShippingStatus.PICKED_UP,
                         ShippingStatus.DELIVERING -> {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
@@ -1140,6 +1137,12 @@ fun BaristaOrderCard(
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
+                                            text = order.shippingStatus.label,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFE65100)
+                                        )
+                                        Text(
                                             text = "Tài xế: ${order.driverName} (${order.driverPhone})",
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
@@ -1151,29 +1154,6 @@ fun BaristaOrderCard(
                                             color = CoffeeMuted
                                         )
                                     }
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Button(
-                                    onClick = onMarkAsDelivered,
-                                    colors = ButtonDefaults.buttonColors(containerColor = StatusDoneText),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(44.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Giả lập: Đã giao thành công",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
-                                    )
                                 }
                             }
                         }

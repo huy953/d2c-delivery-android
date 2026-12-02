@@ -11,6 +11,8 @@ enum class OrderStatus(val label: String) {
 enum class ShippingStatus(val label: String) {
     PENDING("Chưa gọi Shipper"),
     SEARCHING("Đang tìm tài xế..."),
+    ARRIVED_AT_STORE("Tài xế đã đến quán"),
+    PICKED_UP("Tài xế đã lấy món"),
     DELIVERING("Tài xế đang giao"),
     DELIVERED("Giao thành công")
 }
@@ -50,7 +52,11 @@ data class BaristaOrder(
     // Các thông tin tài xế do Webhook Lalamove/AhaMove trả về
     val driverName: String? = null,
     val driverPhone: String? = null,
-    val driverPlate: String? = null
+    val driverPlate: String? = null,
+
+    // Đánh giá từ khách hàng sau khi giao thành công
+    val ratingStars: Int? = null,
+    val ratingComment: String? = null
 )
 
 val sampleBaristaOrders = listOf(

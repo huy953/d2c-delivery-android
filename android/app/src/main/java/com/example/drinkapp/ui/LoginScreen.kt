@@ -29,12 +29,15 @@ import com.example.drinkapp.R
 
 @Composable
 fun LoginScreen(
-    onLoginSuccess: (role: String) -> Unit = {}
+    externalError: String = "",
+    isLoading: Boolean = false,
+    onLoginClick: (username: String, password: String) -> Unit = { _, _ -> },
+    onRegisterClick: (username: String, password: String) -> Unit = { _, _ -> }
 ) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf("") }
-    var showRegisterSuccessDialog by remember { mutableStateOf(false) }
+    var localError by remember { mutableStateOf("") }
+    val errorMessage = localError.ifEmpty { externalError }
 
     Box(
         modifier = Modifier
@@ -142,14 +145,14 @@ fun LoginScreen(
                 // 1. Nút Đăng nhập (Màu nâu chữ trắng)
                 Button(
                     onClick = {
-                        if (username.isBlank()) {
-                            errorMessage = "Vui lòng nhập Tên đăng nhập / SĐT!"
+                        if (username.isBlank() || password.isBlank()) {
+                            localError = "Vui lòng nhập Tên đăng nhập và Mật khẩu!"
                         } else {
-                            errorMessage = ""
-                            val role = if (username.trim().lowercase().contains("barista")) "BARISTA" else "USER"
-                            onLoginSuccess(role)
+                            localError = ""
+                            onLoginClick(username, password)
                         }
                     },
+                    enabled = !isLoading,
                     colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
@@ -157,7 +160,7 @@ fun LoginScreen(
                         .height(50.dp)
                 ) {
                     Text(
-                        text = "Đăng nhập",
+                        text = if (isLoading) "Đang kết nối..." else "Đăng nhập",
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
@@ -169,13 +172,14 @@ fun LoginScreen(
                 // 2. Nút Đăng ký (Màu trắng chữ nâu)
                 OutlinedButton(
                     onClick = {
-                        if (username.isBlank()) {
-                            errorMessage = "Vui lòng nhập Tên đăng nhập / SĐT để đăng ký!"
+                        if (username.isBlank() || password.length < 4) {
+                            localError = "Nhập Tên đăng nhập và Mật khẩu (tối thiểu 4 ký tự) để đăng ký!"
                         } else {
-                            errorMessage = ""
-                            showRegisterSuccessDialog = true
+                            localError = ""
+                            onRegisterClick(username, password)
                         }
                     },
+                    enabled = !isLoading,
                     colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White),
                     border = BorderStroke(1.5.dp, CoffeePrimary),
                     shape = RoundedCornerShape(18.dp),
@@ -203,19 +207,19 @@ fun LoginScreen(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            text = "💡 Gợi ý đăng nhập thử nghiệm:",
+                            text = "💡 Tài khoản mẫu:",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = CoffeeDark
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "• Barista: Nhập tên chứa 'barista' (VD: barista)",
+                            text = "• Barista: barista / 123456",
                             fontSize = 11.sp,
                             color = CoffeeMuted
                         )
                         Text(
-                            text = "• Khách hàng: Nhập SĐT/Tên bất kỳ (VD: 0901234567)",
+                            text = "• Khách hàng: khach / 123456",
                             fontSize = 11.sp,
                             color = CoffeeMuted
                         )
@@ -223,51 +227,6 @@ fun LoginScreen(
                 }
             }
         }
-    }
-
-    // Dialog thông báo Đăng ký thành công
-    if (showRegisterSuccessDialog) {
-        AlertDialog(
-            onDismissRequest = { showRegisterSuccessDialog = false },
-            containerColor = CardSurface,
-            shape = RoundedCornerShape(24.dp),
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = null,
-                    tint = Color(0xFF2E7D32),
-                    modifier = Modifier.size(48.dp)
-                )
-            },
-            title = {
-                Text(
-                    text = "Đăng ký thành công!",
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeDark
-                )
-            },
-            text = {
-                Text(
-                    text = "Tài khoản của bạn đã được khởi tạo thành công. Bạn có thể bấm Đăng nhập ngay bây giờ!",
-                    color = CoffeeMuted,
-                    fontSize = 14.sp
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showRegisterSuccessDialog = false
-                        val role = if (username.trim().lowercase().contains("barista")) "BARISTA" else "USER"
-                        onLoginSuccess(role)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Đăng nhập ngay", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            }
-        )
     }
 }
 

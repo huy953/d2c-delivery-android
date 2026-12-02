@@ -43,6 +43,13 @@ fun CheckoutScreen(
     storeStatus: String = "Đang mở cửa",
     cartItems: List<CartItem> = sampleCartItems,
     vouchers: List<Voucher> = sampleVouchers,
+    initialName: String = "",
+    initialPhone: String = "",
+    initialAddress: String = "",
+    quotedShippingFee: Int = 15000,
+    quotedDistanceKm: Double = 2.4,
+    quotedProvider: String = "Lalamove",
+    onQuoteShipping: (String) -> Unit = {},
     onBackClick: () -> Unit = {},
     onOrderConfirmed: (
         customerName: String,
@@ -53,10 +60,17 @@ fun CheckoutScreen(
         appliedVoucherCode: String?
     ) -> Unit = { _, _, _, _, _, _ -> }
 ) {
-    var customerName by remember { mutableStateOf("") }
-    var phoneNumber by remember { mutableStateOf("") }
-    var deliveryAddress by remember { mutableStateOf("") }
+    var customerName by remember { mutableStateOf(initialName) }
+    var phoneNumber by remember { mutableStateOf(initialPhone) }
+    var deliveryAddress by remember { mutableStateOf(initialAddress) }
     var deliveryNote by remember { mutableStateOf("") }
+
+    LaunchedEffect(deliveryAddress) {
+        if (deliveryAddress.isNotBlank()) {
+            kotlinx.coroutines.delay(400)
+            onQuoteShipping(deliveryAddress)
+        }
+    }
 
     // State cho mã giảm giá
     var promoCodeInput by remember { mutableStateOf("") }
@@ -75,22 +89,10 @@ fun CheckoutScreen(
     // Tạm tính tiền món ăn
     val subTotal = cartItems.sumOf { it.totalPrice }
 
-    // Báo giá phí ship tự động dựa theo khoảng cách địa chỉ nhập vào (5.000đ/km, tối thiểu 15.000đ)
-    val (estimatedDistanceKm, estimatedPartner) = remember(deliveryAddress) {
-        if (deliveryAddress.isBlank()) {
-            Pair(2.4, "AhaMove")
-        } else {
-            val dist = (1.5 + (deliveryAddress.trim().length % 12) * 0.3).coerceIn(1.2, 8.5)
-            val rounded = Math.round(dist * 10.0) / 10.0
-            Pair(rounded, "AhaMove")
-        }
-    }
-
-    val shippingFee = remember(estimatedDistanceKm) {
-        val feePerKm = 5000
-        val calculated = (estimatedDistanceKm * feePerKm).toInt()
-        calculated.coerceAtLeast(15000)
-    }
+    // Báo giá phí ship tự động từ Backend (Lalamove / Mock)
+    val estimatedDistanceKm = if (deliveryAddress.isBlank()) 2.4 else quotedDistanceKm
+    val estimatedPartner = quotedProvider.ifBlank { "Lalamove" }
+    val shippingFee = if (deliveryAddress.isBlank()) 15000 else quotedShippingFee.coerceAtLeast(15000)
 
     // Kiểm tra và tính toán giảm giá từ danh sách Vouchers động
     val matchedVoucher = remember(vouchers, appliedPromoCode) {
@@ -98,11 +100,23 @@ fun CheckoutScreen(
         else vouchers.find { it.code.equals(appliedPromoCode, ignoreCase = true) }
     }
 
-    val (discountAmount, promoMessage, isAppliedSuccess) = remember(subTotal, matchedVoucher, appliedPromoCode) {
+    val isVoucherExpired = remember(matchedVoucher) {
+        if (matchedVoucher == null) false
+        else runCatching {
+            val fmt = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+            val exp = fmt.parse(matchedVoucher.expiryDate)
+            val today = fmt.parse(fmt.format(java.util.Date()))
+            exp != null && today != null && exp.before(today)
+        }.getOrDefault(false)
+    }
+
+    val (discountAmount, promoMessage, isAppliedSuccess) = remember(subTotal, matchedVoucher, appliedPromoCode, isVoucherExpired) {
         if (appliedPromoCode.isNullOrBlank()) {
             Triple(0, "", false)
         } else if (matchedVoucher == null) {
             Triple(0, "Mã $appliedPromoCode không tồn tại trên hệ thống!", false)
+        } else if (isVoucherExpired) {
+            Triple(0, "Mã ${matchedVoucher.code} đã hết hạn sử dụng (${matchedVoucher.expiryDate})!", false)
         } else if (matchedVoucher.remainingUsage <= 0) {
             Triple(0, "Mã ${matchedVoucher.code} đã hết lượt sử dụng!", false)
         } else if (subTotal < matchedVoucher.minSubTotal) {

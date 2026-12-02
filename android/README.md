@@ -1,36 +1,31 @@
 # 📱 Coffee Shop App — Frontend (Android)
 
-Phần **Frontend (Mobile)** của đồ án **D2C F&B Platform**, xây dựng hoàn toàn bằng **Kotlin** & **Jetpack Compose** theo kiến trúc **MVVM**.
+Phần **Frontend (Mobile)** của đồ án **D2C F&B Platform**, xây dựng hoàn toàn bằng **Kotlin** & **Jetpack Compose** theo kiến trúc **MVVM** và đã kết nối **Retrofit** với Backend tại `../BE_demo`.
 
 > [!IMPORTANT]
 > Khi mở dự án bằng Android Studio, hãy chọn mở đúng thư mục **`android/`** (nơi chứa `settings.gradle.kts` và `build.gradle.kts`), **không** mở thư mục gốc bên ngoài.
 
 ---
 
-## ✨ Tính năng đã hoàn thiện (UI/UX)
+## ✨ Tính năng đã hoàn thiện
 
-Ứng dụng hỗ trợ **2 luồng trải nghiệm song song** trên cùng một app, phân quyền khi đăng nhập:
-
-### 🧑‍💻 1. Luồng Khách hàng (User Role)
+### 🧑‍💻 1. Luồng Khách hàng (`USER`)
 | Tính năng | Mô tả |
 | :--- | :--- |
-| **Menu động & Tìm kiếm** | Phân loại danh mục (*Cà phê*, *Bánh ngọt*...), tìm kiếm món nhanh. |
-| **Tùy biến món (Customization)** | Chọn Size (bắt buộc), chọn nhiều Topping, thêm ghi chú riêng cho bếp. |
-| **Giỏ hàng thông minh** | Tự động tách dòng cho các món giống nhau nhưng khác tùy chọn *(VD: 1 ly ít đá, 1 ly nhiều đá)*. |
-| **Tính phí Ship tự động** | Ước tính phí vận chuyển dựa trên địa chỉ giao hàng *(sẵn sàng ghép Map API)*. |
-| **Áp dụng Voucher** | Hỗ trợ mã giảm giá theo `%` hoặc số tiền cố định, kiểm tra điều kiện đơn tối thiểu *(chỉ giảm tiền món, không giảm phí ship)*. |
-| **Theo dõi đơn Real-time** | Cập nhật tiến độ pha chế (`Mới` → `Đang pha` → `Hoàn tất`) & hiển thị thông tin **Shipper AhaMove/Lalamove**. |
-| **Tương tác sau mua** | Đánh giá chất lượng (1–5 sao), lưu món yêu thích, đặt lại đơn cũ nhanh chóng. |
+| **Đăng nhập & Đăng ký** | Xác thực qua JWT (`/auth/login`, `/auth/register`), hiển thị lỗi chi tiết khi nhập sai thông tin. |
+| **Menu động & Yêu thích** | Phân loại danh mục (*Cà phê*, *Bánh ngọt*...), tìm kiếm món, lưu món yêu thích. |
+| **Tùy biến món & Giỏ hàng** | Chọn Size (bắt buộc), nhiều Topping, ghi chú riêng; tự tách dòng giỏ hàng khi khác tùy chọn/ghi chú. |
+| **Báo giá Ship & Thanh toán** | Tính phí ship qua API `/shipping/quote`, áp dụng Voucher (chỉ trừ tiền món), chọn **COD** hoặc **Chuyển khoản / Quét mã QR**; tự chặn đặt hàng khi quán *Bận / Đóng cửa*. |
+| **Theo dõi đơn & Hủy đơn** | Polling cập nhật tiến độ (`Mới` → `Đang pha` → `Hoàn tất`), xem thông tin tài xế Lalamove, hủy đơn mới kèm trạng thái hoàn tiền QR (`Đang chờ hoàn tiền` / `Đã hoàn tiền`). |
+| **Đánh giá & Reorder** | Đánh giá 1–5 sao khi giao thành công; đặt lại đơn cũ giữ nguyên Size, Topping, số lượng và ghi chú. |
 
-### 👨‍🍳 2. Luồng Quầy Pha Chế (Barista Role)
-*(Ở chế độ Mock Data: đăng nhập với tên có chứa từ khóa `"barista"`)*
-
+### 👨‍🍳 2. Luồng Quầy Pha Chế (`BARISTA`)
 | Tính năng | Mô tả |
 | :--- | :--- |
-| **Điều khiển trạng thái Quán** | Bật/tắt linh hoạt (`Đang mở cửa`, `Bận 15 phút`, `Bận 30 phút`, `Bận 1 tiếng`, `Đóng cửa`) — đồng bộ sang app Khách hàng. |
-| **Quản lý Đơn hàng** | Tiếp nhận đơn, chuyển trạng thái (`Mới` → `Đang pha` → `Hoàn tất`), làm nổi bật ghi chú đặc biệt, hủy đơn kèm lý do. |
-| **Điều phối Shipper** | Bấm **"Gọi Shipper Lalamove/AhaMove"** khi pha xong để kích hoạt BE gọi tài xế & nhận thông tin shipper trả về. |
-| **Quản lý Kho & Khuyến mãi** | Thêm/sửa món mới, bật/tắt trạng thái hết hàng, tạo Voucher giảm giá mới. |
+| **Trạng thái & Lịch quán** | Chuyển đổi *Đang mở cửa*, *Quán bận 15p / 30p / 1h / 1 ngày*, *Đã đóng cửa*; cài đặt khung giờ mở/đóng cửa cố định và danh sách ngày nghỉ lễ. |
+| **Quản lý Đơn & Hoàn tiền** | Tiếp nhận đơn (`Mới` → `Đang pha` → `Hoàn tất`), làm nổi bật ghi chú đặc biệt, từ chối đơn kèm lý do và xác nhận **Đã hoàn tiền** cho đơn QR. |
+| **Gọi Shipper tự động** | Bấm **"Gọi Shipper Lalamove / AhaMove"** khi đơn hoàn tất để BE điều phối Lalamove và đồng bộ tên, SĐT, biển số tài xế. |
+| **Quản lý Menu & Voucher** | Thêm món mới vào hệ thống, phát hành Voucher giảm giá mới. |
 
 ---
 
@@ -39,35 +34,22 @@ Phần **Frontend (Mobile)** của đồ án **D2C F&B Platform**, xây dựng h
 * **Ngôn ngữ:** Kotlin
 * **UI:** Jetpack Compose (Material Design 3)
 * **Kiến trúc:** MVVM (`Model` – `View` – `ViewModel`)
-* **State Management:** Compose State (`mutableStateOf`, `mutableStateListOf`)
+* **Mạng:** Retrofit + Gson + OkHttp (`AuthInterceptor` gắn JWT tự động)
 
 ```text
 android/app/src/main/java/com/example/drinkapp/
-├── model/          # Data classes & Mock Data (MenuModels, OrderModel, VoucherModel, CartModel)
-├── ui/             # Các màn hình Compose (Login, Menu, DrinkDetail, Cart, Checkout, Barista, ...)
+├── model/          # Data classes (MenuModels, OrderModel, VoucherModel, CartModel)
+├── network/        # ApiService.kt, ApiModels.kt, RetrofitClient.kt, AuthInterceptor.kt
+├── ui/             # Các màn hình Compose (Login, Menu, DrinkDetail, Cart, Checkout, Barista, Profile...)
 │   └── theme/      # Color, Typography, Theme (Material 3)
-├── viewmodel/      # CoffeeViewModel.kt — Trung tâm quản lý State & logic nghiệp vụ
+├── viewmodel/      # CoffeeViewModel.kt — Quản lý State, gọi API & Polling
 └── MainActivity.kt
 ```
 
 ---
 
-## 🔌 Hướng dẫn ghép nối Backend (`../BE`)
-
-Ứng dụng hiện chạy bằng **Mock Data** và đã tách sẵn cấu trúc để tích hợp API nhanh chóng:
-
-1. **Thêm thư viện mạng:** Cài `Retrofit` + `Gson` (hoặc `Moshi`) trong `app/build.gradle.kts`.
-2. **Cho phép HTTP ở môi trường dev:** Thêm `android:usesCleartextTraffic="true"` trong `AndroidManifest.xml` nếu gọi API local bằng `http://`.
-3. **Cấu hình `BASE_URL`:**
-   * **Android Emulator:** `http://10.0.2.2:8000/`
-   * **Điện thoại thật (cùng Wi-Fi):** `http://<IP-LAN-máy-chạy-BE>:8000/`
-4. **Thay thế Mock Data trong `CoffeeViewModel.kt`:**
-   * Tạo lớp `Repository` gọi API trong `viewModelScope.launch` để đổ dữ liệu vào `menuList`, `baristaOrders`, `vouchers`, `storeStatus`.
-   * Ở `callShipper()`, gọi API `POST /orders/{orderId}/call-shipper` và dùng Polling/WebSocket để cập nhật `shippingStatus`, `driverName`, `driverPhone`, `driverPlate`.
-   * Ở `LoginScreen.kt`, có thể copy thêm 1 ô nhập Password để gọi API `/auth/login` và lưu JWT Token.
-
----
-
-## 💡 Test nhanh giao diện (Mock Mode)
-* **Vào màn hình Barista:** Nhập tên bất kỳ có chứa `"barista"` *(VD: `barista123`, `Quầy barista`)*.
-* **Vào màn hình Khách hàng:** Nhập tên bất kỳ không chứa `"barista"` *(VD: `Trần Gia Huy`)*.
+## 🔌 Cấu hình kết nối Backend (`../BE_demo`)
+* `BASE_URL` được cấu hình trong [app/build.gradle.kts](app/build.gradle.kts):
+  * **Android Emulator (mặc định):** `"http://10.0.2.2:8000/"`
+  * **Điện thoại thật (cùng Wi-Fi):** Đổi sang `"http://<IP-LAN-máy-chạy-BE>:8000/"` rồi Sync lại Gradle.
+* Tài khoản test mặc định: `khach` / `123456` (Khách hàng) và `barista` / `123456` (Barista).

@@ -1,6 +1,10 @@
 # Python / Backend
 BE/.venv/
 BE/venv/
+BE_demo/.venv/
+BE_demo/venv/
+BE_demo/.env
+BE_demo/be_demo.db*
 __pycache__/
 *.py[cod]
 *$py.class
