@@ -48,8 +48,8 @@ android/app/src/main/java/com/example/drinkapp/
 
 ---
 
-## 🔌 Cấu hình kết nối Backend (`../BE_demo`)
-* `BASE_URL` được cấu hình trong [app/build.gradle.kts](app/build.gradle.kts):
-  * **Android Emulator (mặc định):** `"http://10.0.2.2:8000/"`
-  * **Điện thoại thật (cùng Wi-Fi):** Đổi sang `"http://<IP-LAN-máy-chạy-BE>:8000/"` rồi Sync lại Gradle.
+## 🔌 Cấu hình kết nối Backend (`../BE`)
+* `BASE_URL` được cấu hình tại [RetrofitClient.kt](app/src/main/java/com/example/drinkapp/network/RetrofitClient.kt) (dòng `11`):
+  * **Android Emulator (mặc định):** `"http://10.0.2.2:8000/"` *(ai pull code về cũng chạy được ngay không cần sửa)*.
+  * **Điện thoại thật (cùng Wi-Fi):** Đổi `10.0.2.2` sang IPv4 LAN của máy chạy BE (`"http://<IP-LAN>:8000/"`).
 * Tài khoản test mặc định: `khach` / `123456` (Khách hàng) và `barista` / `123456` (Barista).

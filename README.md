@@ -65,7 +65,7 @@ Final/
 
 ### Bước 2: Chạy Frontend (`android/`)
 1. Mở **Android Studio** → **File → Open** → chọn đúng thư mục **`Final/android`** *(không mở thư mục `Final/` bên ngoài)*.
-2. Đợi Gradle Sync xong (`BASE_URL` mặc định đã trỏ sẵn `http://10.0.2.2:8000/` cho Android Emulator).
+2. Đợi Gradle Sync xong (`BASE_URL` trong [RetrofitClient.kt](android/app/src/main/java/com/example/drinkapp/network/RetrofitClient.kt) đã đặt sẵn `"http://10.0.2.2:8000/"` cho Android Emulator; nếu chạy điện thoại thật cùng Wi-Fi thì đổi `10.0.2.2` sang IP LAN của máy chạy BE).
 3. Chọn **Emulator** → bấm **Run (▶)**.
 
 ---
